@@ -2,10 +2,10 @@ import { readdirSync, readFileSync, writeFileSync, copyFileSync, mkdirSync } fro
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { VERSION } from '../src/version.mjs';
+import { supportingFiles, releaseFiles } from './release-files.mjs';
 const root=new URL('../',import.meta.url);
 const dist=new URL('dist/',root);mkdirSync(dist,{recursive:true});
-const supporting=['org.thirlmere.khstudio.streamDeckPlugin','KH Studio - 15 Key.streamDeckProfile',`KH-Studio-${VERSION}-Windows.zip`];
-for(const name of supporting)copyFileSync(new URL('release/'+name,root),new URL(name,dist));
-const files=[...supporting,`KH-Studio-${VERSION}-Setup.exe`].sort();
+for(const file of supportingFiles(VERSION))copyFileSync(new URL('release/'+file.source,root),new URL(file.asset,dist));
+const files=releaseFiles(VERSION);
 const sums=files.map(name=>`${createHash('sha256').update(readFileSync(new URL(name,dist))).digest('hex')}  ${name}`).join('\n')+'\n';
 writeFileSync(new URL('SHA256SUMS.txt',dist),sums);console.log(sums);

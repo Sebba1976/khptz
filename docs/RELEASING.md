@@ -16,7 +16,7 @@ Versions use `major.minor.(base patch + workflow run number)`. Workflow reruns r
 | --- | --- |
 | `KH-Studio-X.Y.Z-Setup.exe` | Windows x64 desktop installer, runtime, tray controller and bundled Stream Deck package |
 | `org.thirlmere.khstudio.streamDeckPlugin` | Direct Elgato plugin installation/update |
-| `KH Studio - 15 Key.streamDeckProfile` | Manual profile-import fallback |
+| `KH-Studio-15-Key.streamDeckProfile` | Manual profile-import fallback |
 | `KH-Studio-X.Y.Z-Windows.zip` | Portable launcher and complete app source, excluding dependencies and runtime data |
 | `SHA256SUMS.txt` | SHA-256 checksums of the four downloads |
 

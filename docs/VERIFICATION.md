@@ -1,6 +1,6 @@
 # Verification — KH Studio 0.1.0
 
-This records the original live OBS/media baseline. The GitHub migration adds desktop packaging, three release-version tests and packaged-desktop smoke checks. Current per-update test/build results are recorded in [GitHub Actions](https://github.com/Sebba1976/khptz/actions/workflows/release.yml).
+This records the original live OBS/media baseline. The GitHub migration adds desktop packaging, release-version/asset-filename tests and packaged-desktop smoke checks. Current per-update test/build results are recorded in [GitHub Actions](https://github.com/Sebba1976/khptz/actions/workflows/release.yml).
 
 17 December 2026.
 
