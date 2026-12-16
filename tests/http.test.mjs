@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createApplication } from '../src/app.mjs';
+import { createApplication, ensureService } from '../src/app.mjs';
+import { createServer } from 'node:http';
 import { FakeOBS, temporaryStore } from './helpers.mjs';
 
 test('local API enforces origin and token, saves buttons and renders main page',async t=>{
@@ -16,4 +17,25 @@ test('local API enforces origin and token, saves buttons and renders main page',
   assert.equal((await fetch(base+'/api/page',{method:'POST',headers,body:JSON.stringify({page:'A'})})).status,200);
   assert.equal((await(await fetch(base+'/api/state')).json()).page,'A');
   const html=await(await fetch(base+'/')).text();assert.ok(html.includes('KH Studio'));assert.ok(html.includes('Hold frame'));
+});
+
+
+test('Program preview follows fresh OBS output outside the managed collection and reports errors',async t=>{
+  const store=temporaryStore(t),obs=new FakeOBS();store.update({obsPassword:'fixture-password'});
+  const app=createApplication({store,obs,camera:{},port:19112});await app.start();t.after(()=>app.close());
+  obs.collection='Other collection';obs.current='Live Program / Camera';
+  const response=await fetch('http://127.0.0.1:19112/api/preview');
+  assert.equal(response.status,200);assert.equal(response.headers.get('Content-Type'),'image/png');
+  assert.equal(decodeURIComponent(response.headers.get('X-KH-Program-Scene')),obs.current);
+  const call=obs.calls.findLast(c=>c.type==='GetSourceScreenshot');assert.equal(call.sourceName,obs.current);assert.equal(call.imageWidth,768);
+  const html=await fetch('http://127.0.0.1:19112/');assert.match(html.headers.get('Content-Security-Policy'),/img-src[^;]*blob:/);
+  obs.current='';const failure=await fetch('http://127.0.0.1:19112/api/preview');assert.equal(failure.status,400);assert.match((await failure.json()).error,/no active Program/);
+});
+
+test('updated clients reject an older background service instead of silently reusing it',async t=>{
+  let protocol;
+  const server=createServer((_req,res)=>{res.setHeader('Content-Type','application/json');res.end(JSON.stringify({app:'KH Studio',serviceProtocol:protocol}));});
+  await new Promise(resolve=>server.listen(19113,'127.0.0.1',resolve));t.after(()=>new Promise(resolve=>server.close(resolve)));
+  await assert.rejects(()=>ensureService(19113),/older KH Studio background service/);
+  protocol=2;assert.equal(await ensureService(19113),null);
 });

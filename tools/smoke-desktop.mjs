@@ -4,6 +4,9 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
+import { createApplication } from '../src/app.mjs';
+import { ConfigStore } from '../src/config.mjs';
+import { FakeOBS } from '../tests/helpers.mjs';
 const require=createRequire(import.meta.url);
 const root=fileURLToPath(new URL('../',import.meta.url));
 const directory=mkdtempSync(join(tmpdir(),'kh-desktop-smoke-'));
@@ -13,11 +16,16 @@ const executable=packaged?join(root,'dist','win-unpacked','KH Studio.exe'):requi
 const args=packaged?['--smoke-test']:[root,'--smoke-test'];
 const env={...process.env,KH_STUDIO_PORT:'19121',KH_STUDIO_DATA:directory,KH_SMOKE_RESULT:resultFile};
 delete env.ELECTRON_RUN_AS_NODE;
+const obs=new FakeOBS();obs.current='Fixture Program';obs.collection='Unmanaged collection';
+const fixtureImage='data:image/png;base64,'+readFileSync(join(root,'icons','plugin.png')).toString('base64');
+const originalCall=obs.call.bind(obs);obs.call=(type,data)=>type==='GetSourceScreenshot'?Promise.resolve({imageData:fixtureImage}):originalCall(type,data);
+const service=createApplication({store:new ConfigStore(directory),obs,port:19121});
 try {
+  await service.start();
   const child=spawn(executable,args,{env,stdio:['ignore','pipe','pipe'],windowsHide:true});
   let output='';child.stdout.on('data',d=>output+=d);child.stderr.on('data',d=>output+=d);
   const timer=setTimeout(()=>child.kill(),packaged ? 45000 : 180000);
   const code=await new Promise((resolve,reject)=>{child.on('error',reject);child.on('exit',resolve);});clearTimeout(timer);
   if(code!==0)throw Error(`Desktop exited with ${code}: ${output.slice(-4000)}`);
   console.log('PASS desktop smoke:',JSON.parse(readFileSync(resultFile,'utf8')));
-} finally {rmSync(directory,{recursive:true,force:true});}
+} finally {await service.close();rmSync(directory,{recursive:true,force:true});}

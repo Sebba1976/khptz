@@ -8,7 +8,7 @@ USB camera video, PTZOptics-style Ethernet control, automated OBS setup, and cus
 
 1. Download **`KH-Studio-<version>-Setup.exe`** from the [latest release](https://github.com/Sebba1976/khptz/releases/latest).
 2. Run the installer and open **KH Studio** from the desktop or Start menu. Its runtime is included; Node.js is not a user prerequisite.
-3. In the app menu, choose **Stream Deck → Install / update plugin**, then select **KH Studio - 15 Key** in Elgato's app. A profile import command is also available in that menu.
+3. In the app menu, choose **Stream Deck → Install / update plugin**, then select **KH Studio - Presets** in Elgato's app. **Switch** opens the separate **KH Studio - PTZ** profile. Import commands for both profiles are available in that menu.
 4. Use **Setup & connections** to enter the camera's Ethernet address, choose its USB capture feed and display, and build the OBS collection.
 5. Start Virtual Camera and choose **OBS Virtual Camera** in Zoom's video settings once. Audio stays in Zoom.
 

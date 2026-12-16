@@ -19,7 +19,7 @@ else {
     (async () => {
       try { if (service) await service.close(); }
       catch(error) { console.error('Service shutdown:',error.message); }
-      finally { tray?.destroy(); stopped = true; app.quit(); }
+      finally { tray?.destroy(); stopped = true; setImmediate(()=>app.quit()); }
     })();
   });
   // Do not block Electron's main-module completion on its own ready event.
@@ -34,14 +34,14 @@ else {
     }
     Menu.setApplicationMenu(Menu.buildFromTemplate([
       { label:'KH Studio',submenu:[{label:'Show controller',click:showWindow},{label:'Open settings folder',click:()=>shell.openPath(service?.store.directory || join(app.getPath('appData'),'KH Studio'))},{type:'separator'},{label:'Quit KH Studio',click:()=>app.quit()}]},
-      { label:'Stream Deck',submenu:[{label:'Install / update plugin',click:installPlugin},{label:'Import 15-key profile',click:()=>shell.openPath(file('release','KH Studio - 15 Key.streamDeckProfile'))}]},
+      { label:'Stream Deck',submenu:[{label:'Install / update plugin',click:installPlugin},...['Presets','PTZ'].map(name=>({label:`Import ${name} profile`,click:()=>shell.openPath(file('release',`KH Studio - ${name}.streamDeckProfile`))}))]},
       { label:'View',submenu:[{role:'reload'},{role:'resetZoom'},{role:'zoomIn'},{role:'zoomOut'},{role:'togglefullscreen'}]},
       { label:'Help',submenu:[{label:'Download releases',click:()=>shell.openExternal('https://github.com/Sebba1976/khptz/releases')},{label:'Setup guide',click:()=>shell.openExternal('https://github.com/Sebba1976/khptz/blob/main/docs/SETUP.md')},{label:`Version ${VERSION}`,enabled:false}]}
     ]));
     window = new BrowserWindow({
       title:`KH Studio ${VERSION}`, width:1440, height:1000, minWidth:760, minHeight:600,
       backgroundColor:'#101820', show:false, icon:file('icons','plugin.png'),
-      webPreferences:{nodeIntegration:false,contextIsolation:true,sandbox:true,devTools:!app.isPackaged}
+      webPreferences:{nodeIntegration:false,contextIsolation:true,sandbox:true,devTools:!app.isPackaged,backgroundThrottling:!smoke}
     });
     window.webContents.setWindowOpenHandler(() => ({action:'deny'}));
     window.webContents.on('will-navigate',(event,url) => { if (new URL(url).origin !== dashboard) event.preventDefault(); });
@@ -55,12 +55,14 @@ else {
     }
     await window.loadURL(dashboard);
     if (smoke) {
-      const result = await window.webContents.executeJavaScript(`(async()=>{
-        for(let i=0;i<100;i++) { if(document.querySelectorAll('#deck .key').length===15)break;await new Promise(r=>setTimeout(r,50)); }
-        const state=await(await fetch('/api/state')).json();
-        return {title:document.title,keys:document.querySelectorAll('#deck .key').length,version:state.version,app:state.app};
-      })()`);
-      if (result.keys !== 15 || result.app !== 'KH Studio' || result.version !== VERSION) throw Error('Desktop rendering failed: '+JSON.stringify(result));
+      let result;
+      for(let i=0;i<100;i++){
+        result=await window.webContents.executeJavaScript(`(()=>{const image=document.querySelector('#preview');return {title:document.title,keys:document.querySelectorAll('#deck .key').length,previewWidth:image.naturalWidth,previewVisible:!image.hidden,previewStatus:document.querySelector('#previewStatus').textContent};})()`);
+        if(result.keys===15&&result.previewWidth&&result.previewVisible)break;
+        await new Promise(resolve=>setTimeout(resolve,100));
+      }
+      const state=await(await fetch(dashboard+'/api/state')).json();Object.assign(result,{app:state.app,version:state.version});
+      if (result.keys !== 15 || result.app !== 'KH Studio' || result.version !== VERSION || !result.previewVisible || !result.previewWidth || !result.previewStatus.includes('Fixture Program')) throw Error('Desktop rendering failed: '+JSON.stringify(result));
       if (process.env.KH_SMOKE_RESULT) writeFileSync(process.env.KH_SMOKE_RESULT,JSON.stringify({...result,electron:process.versions.electron,node:process.versions.node}));
       app.quit();
     } else window.show();

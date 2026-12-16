@@ -54,7 +54,8 @@
       "tools/displays.ps1",
       "package.json",
       "release/org.thirlmere.khstudio.streamDeckPlugin",
-      "release/KH Studio - 15 Key.streamDeckProfile",
+      "release/KH Studio - Presets.streamDeckProfile",
+      "release/KH Studio - PTZ.streamDeckProfile",
       "!node_modules/.cache/**"
     ],
     "win": {

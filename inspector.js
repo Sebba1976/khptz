@@ -1,6 +1,7 @@
 let socket,uuid,action,slot;
 window.connectElgatoStreamDeckSocket=function(port,id,event,info,actionInfo){
  uuid=id;const data=JSON.parse(actionInfo);action=data.action;const c=data.payload?.coordinates;slot=c?`${c.column},${c.row}`:'';
+ const layout=data.payload?.settings?.layout;if(['A','B'].includes(layout)){document.getElementById('page').value=layout;document.getElementById('page').disabled=true;}
  socket=new WebSocket(`ws://127.0.0.1:${port}`);socket.onopen=()=>socket.send(JSON.stringify({event,uuid}));
 };
 function open(edit){

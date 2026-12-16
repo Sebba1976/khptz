@@ -153,11 +153,13 @@ jobs:
           cat > release-notes.md <<'NOTES'
           Download **KH-Studio-*-Setup.exe** for the Windows desktop installer. It includes the runtime and bundled Stream Deck plugin.
 
-          In KH Studio, use **Stream Deck → Install / update plugin** and select the KH Studio 15-key profile. OBS Studio and Elgato Stream Deck remain separate prerequisites.
+          In KH Studio, use **Stream Deck → Install / update plugin** and select **KH Studio - Presets**. Switch opens the separate **KH Studio - PTZ** profile. Quit any older portable/background controller before opening this update. Replace legacy KH Camera / OBS or KH Studio 15-key profiles with these two profiles; app edits update their matching labels and images automatically.
+
+          This update repairs OBS Program preview rendering. The preview starts automatically and follows OBS’s current Program scene, with visible connection errors. OBS Studio and Elgato Stream Deck remain separate prerequisites.
 
           Download **KH-Studio-Remote-*.apk** for the signed Android remote. Connect to the PC's Wi-Fi/network, open **Remote control** in KH Studio, enable it, create a pairing QR, then scan the QR in the Android app. The HTTPS remote is also installable as a browser PWA after trusting the PC's local CA certificate; setup instructions are in the desktop Remote control panel.
 
-          Also included: the standalone `.streamDeckPlugin`, fallback `.streamDeckProfile`, a portable/source ZIP and `SHA256SUMS.txt`. Camera settings and custom button images persist in `%APPDATA%/KH Studio` across updates.
+          Also included: the standalone `.streamDeckPlugin`, two fallback `.streamDeckProfile` files, a portable/source ZIP and `SHA256SUMS.txt`. Camera settings and custom button images persist in `%APPDATA%/KH Studio` across updates.
 
           The Windows installer is unsigned; the Android APK is release-signed with a persistent update key. Physical PTZ travel timing and the Zoom camera selection still require local setup.
           NOTES

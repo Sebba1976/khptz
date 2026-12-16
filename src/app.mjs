@@ -12,6 +12,7 @@ import { MotionController } from './motion.mjs';
 import { discoverObsCredentials, prepareObs } from './platform.mjs';
 import { VERSION } from './version.mjs';
 import { RemoteServer } from './remote.mjs';
+import { installedDeckPlugins } from './streamdeck-info.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const layouts = JSON.parse(readFileSync(join(root, 'src/layouts.json'), 'utf8'));
@@ -27,8 +28,8 @@ export function createApplication({ store = new ConfigStore(), obs, camera, port
   const pages = new Map(); let deckSeen = 0, output = {}, lastError = '', setupBusy = false;
   let configured = JSON.stringify([store.config.obsUrl, store.config.obsPassword]);
   const page = device => pages.get(device) || 'B';
-  function key(device, slot) {
-    const p = page(device), base = layouts[p]?.[slot], override = store.data.buttons[`${p}:${slot}`];
+  function key(device, slot, selectedPage) {
+    const p = ['A','B'].includes(selectedPage)?selectedPage:page(device), base = layouts[p]?.[slot], override = store.data.buttons[`${p}:${slot}`];
     const result = { ...base, ...override };
     if (override && override.mode !== base?.mode) {
       result.icon = ({share:'share',black:'black',camera:'camera',layout:'switch',home:'home',startvirtual:'camera',noop:'blank',stop:'black'})[result.mode]
@@ -36,12 +37,12 @@ export function createApplication({ store = new ConfigStore(), obs, camera, port
     }
     return result;
   }
-  async function action({ device = 'dashboard', slot, event = 'down', owner }) {
+  async function action({ device = 'dashboard', slot, event = 'down', owner, layout }) {
     if (!/^[0-4],[0-2]$/.test(slot || '')) throw Error('Invalid button position');
     if (!['down','up'].includes(event)) throw Error('Invalid button event');
     const id = `${device}:${owner || slot}`;
     if (event === 'up') return motion.stop(id);
-    const data = key(device, slot);
+    const data = key(device, slot, layout);
     if (data.mode === 'layout') {
       await motion.stop('*'); pages.set(device, page(device) === 'B' ? 'A' : 'B'); return;
     }
@@ -76,11 +77,12 @@ export function createApplication({ store = new ConfigStore(), obs, camera, port
       if (store.config.setupComplete && store.config.autoVirtualCam && output.collection === NAMES.collection && !virtual.outputActive && !setupBusy) await engine.ensureVirtualCamera();
     } catch (error) { output = { connected: false }; lastError = error.message; }
   }
-  async function state(device = 'dashboard') {
-    return { app: 'KH Studio', version: VERSION, capabilities:{remote:true}, token, ...store.publicData(), layouts,
-      page: page(device), keys: Object.fromEntries(Object.keys(layouts.B).map(slot => [slot, key(device,slot)])),
+  async function state(device = 'dashboard', selectedPage) {
+    const currentPage=['A','B'].includes(selectedPage)?selectedPage:page(device);
+    return { app: 'KH Studio', version: VERSION, serviceProtocol:2, capabilities:{remote:true,streamDeckProfiles:2,programPreview:2}, token, ...store.publicData(), layouts,
+      page: currentPage, keys: Object.fromEntries(Object.keys(layouts.B).map(slot => [slot, key(device,slot,currentPage)])),
       obs: output, lastError, status: engine.status, busy: engine.busy || setupBusy,
-      deckConnected: Date.now() - deckSeen < 5000, messages, devices: setup.discovery || null };
+      deckConnected: Date.now() - deckSeen < 5000, streamDeck:installedDeckPlugins(), messages, devices: setup.discovery || null };
   }
   const remote=new RemoteServer({store,obs,getState:state,action,
     setPage:async(device,value)=>{await motion.stop('*');pages.set(device,value);},
@@ -93,7 +95,7 @@ export function createApplication({ store = new ConfigStore(), obs, camera, port
   function json(res, code, data) { res.writeHead(code, { 'Content-Type':'application/json', 'Cache-Control':'no-store' }); res.end(JSON.stringify(data)); }
   const server = createServer(async (req,res) => {
     res.setHeader('X-Content-Type-Options', 'nosniff'); res.setHeader('Referrer-Policy','no-referrer');
-    res.setHeader('Content-Security-Policy', "default-src 'self'; img-src 'self' data:; script-src 'self'; style-src 'self'; connect-src 'self'; frame-ancestors 'none'");
+    res.setHeader('Content-Security-Policy', "default-src 'self'; img-src 'self' data: blob:; script-src 'self'; style-src 'self'; connect-src 'self'; frame-ancestors 'none'");
     const expected = `127.0.0.1:${port}`;
     if (req.headers.host !== expected || (req.headers.origin && req.headers.origin !== `http://${expected}`) || req.headers['sec-fetch-site'] === 'cross-site') return json(res,403,{error:'Local access only'});
     const url = new URL(req.url, `http://${expected}`);
@@ -101,14 +103,15 @@ export function createApplication({ store = new ConfigStore(), obs, camera, port
       if (req.method === 'GET' && url.pathname === '/api/state') {
         const device = url.searchParams.get('device') || 'dashboard';
         if (device.startsWith('deck-')) deckSeen = Date.now();
-        return json(res,200,await state(device));
+        return json(res,200,await state(device,url.searchParams.get('layout')));
       }
       if(req.method==='GET'&&url.pathname==='/api/remote/info')return json(res,200,remote.info());
       if (req.method === 'GET' && url.pathname === '/api/preview') {
-        if (!output.connected || output.collection !== NAMES.collection) throw Error('KH Studio output is not active');
         const sourceName = (await obs.call('GetCurrentProgramScene')).currentProgramSceneName;
+        if(!sourceName)throw Error('OBS has no active Program scene');
         const { imageData } = await obs.call('GetSourceScreenshot', { sourceName, imageFormat:'png', imageWidth:768 });
-        res.writeHead(200,{'Content-Type':'image/png','Cache-Control':'no-store'}); return res.end(Buffer.from(imageData.split(',')[1],'base64'));
+        if(!/^data:image\/png;base64,/.test(imageData||''))throw Error('OBS did not return a valid Program preview');
+        res.writeHead(200,{'Content-Type':'image/png','Cache-Control':'no-store','X-KH-Program-Scene':encodeURIComponent(sourceName)}); return res.end(Buffer.from(imageData.split(',')[1],'base64'));
       }
       if (req.method === 'POST' && url.pathname.startsWith('/api/')) {
         if (req.headers['x-kh-token'] !== token) return json(res,403,{error:'Reload KH Studio to reconnect'});
@@ -191,7 +194,7 @@ export function createApplication({ store = new ConfigStore(), obs, camera, port
 export async function ensureService(port = Number(process.env.KH_STUDIO_PORT) || 19101) {
   if (!Number.isInteger(port) || port < 1024 || port > 65535) throw Error('Invalid local service port');
   const base = `http://127.0.0.1:${port}`;
-  try { const response = await fetch(`${base}/api/state`); const state = await response.json(); if (state.app === 'KH Studio') {if(!state.capabilities?.remote)throw Error('An older KH Studio service is still running. Quit the old desktop/portable controller and restart KH Studio to enable mobile remote control.');return null;} throw Error(`Port ${port} is already in use`); }
+  try { const response = await fetch(`${base}/api/state`); const state = await response.json(); if (state.app === 'KH Studio') {if(state.serviceProtocol!==2)throw Error('An older KH Studio background service is still running. Quit the old desktop/portable controller and restart KH Studio to load the profile-sync and OBS-preview fixes.');return null;} throw Error(`Port ${port} is already in use`); }
   catch(error) { if (!/fetch failed/i.test(error.message)) throw error; }
   const app = createApplication({ port });
   try {
@@ -202,7 +205,7 @@ export async function ensureService(port = Number(process.env.KH_STUDIO_PORT) ||
     return app;
   }
   catch(error) {
-    if (error.code === 'EADDRINUSE') { const state = await (await fetch(`${base}/api/state`)).json(); if (state.app === 'KH Studio') return null; }
+    if (error.code === 'EADDRINUSE') { const state = await (await fetch(`${base}/api/state`)).json(); if (state.app === 'KH Studio' && state.serviceProtocol===2) return null; }
     throw error;
   }
 }

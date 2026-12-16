@@ -1,6 +1,6 @@
 import { initializeRemoteManager } from './remote-setup.js';
 const $ = id => document.getElementById(id);
-let state, editSlot, editPage, customIcon, showingPreview = false, previewBusy = false, toastTimer;
+let state, editSlot, editPage, customIcon, showingPreview = true, previewBusy = false, toastTimer;
 const pressed = new Map();
 const configFields = ['cameraUrl','obsUrl','cameraUsername','transitionMode','presetHoldMs','fadeBlackMs','fadeReturnMs','shareFadeMs','panSpeed','tiltSpeed','zoomSpeed','autoVirtualCam'];
 function toast(message, error = false) { clearTimeout(toastTimer); $('toast').textContent = message; $('toast').classList.toggle('error',error); $('toast').hidden = false; toastTimer = setTimeout(() => $('toast').hidden = true, error ? 12000 : 6000); }
@@ -19,6 +19,8 @@ function render() {
   $('versionBadge').textContent = `V${state.version}`;
   setConnection('obsStatus',state.obs.connected ? 'OBS connected' : 'OBS offline',state.obs.connected);
   setConnection('deckStatus','Stream Deck',state.deckConnected);
+  const installed=state.streamDeck?.current;
+  $('deckHelp').textContent=!installed ? 'Install the KH Studio plugin from the Stream Deck menu. The older KH Camera / OBS plugin does not receive these settings.' : installed.version !== `${state.version}.0` ? 'Update the Stream Deck plugin from the app menu to match this app.' : 'Use KH Studio - Presets or KH Studio - PTZ. Edits sync to their matching profile.';
   setConnection('virtualStatus',state.obs.virtualCamera ? 'Virtual Camera on' : 'Virtual Camera off',state.obs.virtualCamera);
   $('operation').textContent = state.status;
   $('currentScene').textContent = state.obs.scene?.replace('KH Studio - ','') || 'Waiting for OBS';
@@ -123,15 +125,31 @@ $('keyForm').onsubmit=event => {
 $('resetButton').onclick=() => run(async () => { await api('button',{page:editPage,slot:editSlot,value:null}); $('editor').close(); },'Button restored');
 $('export').onclick=() => { const blob=new Blob([JSON.stringify({version:1,buttons:state.buttons},null,2)],{type:'application/json'}); const url=URL.createObjectURL(blob); const link=document.createElement('a'); link.href=url; link.download='KH-Studio-buttons.json'; link.click(); setTimeout(() => URL.revokeObjectURL(url),1000); };
 $('import').onchange=event => { const file=event.target.files[0]; if(file) run(async () => api('import',JSON.parse(await file.text())),'Button backup imported'); event.target.value=''; };
-$('previewToggle').onclick=() => { showingPreview=!showingPreview; $('preview').hidden=!showingPreview; $('previewPlaceholder').hidden=showingPreview; $('previewToggle').textContent=showingPreview?'Hide preview':'Show preview'; if(showingPreview) preview(); };
+$('previewToggle').onclick=() => { showingPreview=!showingPreview; $('preview').hidden=!showingPreview || !$('preview').src; $('previewPlaceholder').hidden=showingPreview && !!$('preview').src; $('previewToggle').textContent=showingPreview?'Hide preview':'Show preview'; if(showingPreview) preview(); };
 async function preview() {
-  if(!showingPreview || previewBusy || document.hidden || !state?.obs.connected)return;
+  if(!showingPreview || previewBusy || document.hidden)return;
+  if(!state?.obs.connected){$('previewStatus').textContent=state?.lastError || 'Waiting for OBS connection';$('preview').hidden=true;$('previewPlaceholder').hidden=false;return;}
   previewBusy=true;
-  try { const response=await fetch('/api/preview'); if(!response.ok)return; const url=URL.createObjectURL(await response.blob()); const old=$('preview').src; $('preview').src=url; if(old.startsWith('blob:')) URL.revokeObjectURL(old); }
+  let pending;
+  try {
+    const response=await fetch('/api/preview',{signal:AbortSignal.timeout(12000)});
+    if(!response.ok){const result=await response.json();throw Error(result.error || 'OBS preview unavailable');}
+    pending=URL.createObjectURL(await response.blob());
+    const frame=new Image();await new Promise((resolve,reject)=>{frame.onload=resolve;frame.onerror=()=>reject(Error('OBS image could not be displayed'));frame.src=pending;});
+    const old=$('preview').src;$('preview').src=pending;pending=null;
+    $('preview').hidden=!showingPreview;$('previewPlaceholder').hidden=showingPreview;
+    if(old.startsWith('blob:'))URL.revokeObjectURL(old);
+    $('previewStatus').textContent=`Live OBS Program · ${decodeURIComponent(response.headers.get('X-KH-Program-Scene') || '')}`;
+  } catch(error) {
+    $('previewStatus').textContent=`Preview unavailable: ${error.message}. Check the OBS connection in Setup.`;
+    $('preview').hidden=true;$('previewPlaceholder').hidden=false;
+  }
   finally { previewBusy=false; }
+  if(pending)URL.revokeObjectURL(pending);
 }
 try {
   await refresh(); populateSetup(); if(!state.config.setupComplete) $('setupPanel').hidden=false;
+  preview();
   const query=new URLSearchParams(location.search);
   if(['A','B'].includes(query.get('page'))) { await api('page',{page:query.get('page')}); await refresh(); }
   if(/^[0-4],[0-2]$/.test(query.get('slot') || '')) { $('editMode').checked=true; render(); openEditor(query.get('slot')); }

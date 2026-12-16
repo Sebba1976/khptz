@@ -19,7 +19,7 @@ export async function socketServer(onConnection) {
       while(buffer.length>=2) {
         const op=buffer[0]&15,masked=Boolean(buffer[1]&128);let size=buffer[1]&127,offset=2;
         if(size===126){if(buffer.length<4)return;size=buffer.readUInt16BE(2);offset=4;}
-        if(size===127){if(buffer.length<10)return;size=Number(buffer.readBigUInt64BE(2));offset=10;}
+        else if(size===127){if(buffer.length<10)return;size=Number(buffer.readBigUInt64BE(2));offset=10;}
         if(buffer.length<offset+(masked?4:0)+size)return;
         const mask=masked?buffer.subarray(offset,offset+4):null;if(masked)offset+=4;
         const payload=Buffer.from(buffer.subarray(offset,offset+size));buffer=buffer.subarray(offset+size);
