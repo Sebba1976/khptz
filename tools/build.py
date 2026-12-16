@@ -83,6 +83,12 @@ with zipfile.ZipFile(bundle,'w',zipfile.ZIP_DEFLATED) as archive:
     for name in ['README.md','package.json','package-lock.json','property-inspector.html','inspector.js','Start KH Studio.cmd','Install Stream Deck Plugin.cmd']:
         if (ROOT / name).exists(): sources.append(ROOT / name)
     sources.extend(path for path in RELEASE.iterdir() if path.is_file() and path.suffix in ['.streamDeckPlugin','.streamDeckProfile'])
+    for dependency in ['node-forge','qrcode-generator']:
+        sources.extend(path for path in (ROOT / 'node_modules' / dependency).rglob('*') if path.is_file())
     for path in sorted(sources):
         archive.write(path,Path(f'KH-Studio-{VERSION}') / path.relative_to(ROOT))
+with zipfile.ZipFile(bundle) as archive:
+    for required in ['node_modules/node-forge/lib/index.js','node_modules/qrcode-generator/dist/qrcode.js','remote/index.html']:
+        if f'KH-Studio-{VERSION}/{required}' not in archive.namelist():
+            raise SystemExit('Portable bundle is missing '+required)
 print('Built Stream Deck installer and portable bundle:',VERSION)

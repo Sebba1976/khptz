@@ -46,7 +46,7 @@ public class MainActivity extends AppCompatActivity {
         web.setWebViewClient(new WebViewClient(){@Override public boolean shouldOverrideUrlLoading(WebView view,WebResourceRequest request){return !request.getUrl().toString().startsWith("file:///android_asset/remote/");}});
         setContentView(web);web.loadUrl("file:///android_asset/remote/index.html");
     }
-    private void result(String id,boolean ok,String value){runOnUiThread(()->web.evaluateJavascript("window.khNativeResult("+JSONObject.quote(id)+","+ok+","+JSONObject.quote(value)+")",null));}
+    private void result(String id,boolean ok,String value){runOnUiThread(()->{if(!isFinishing()&&!isDestroyed()&&web!=null)web.evaluateJavascript("window.khNativeResult("+JSONObject.quote(id)+","+ok+","+JSONObject.quote(value)+")",null);});}
     private JSONObject request(String path,String method,String body,String token,boolean image) throws Exception {
         if(!path.matches("(?:pair|state|action|page|heartbeat|release|stop|camera|frame(?:\\?source=(?:camera|program))?)")||!(method.equals("GET")||method.equals("POST")))throw new Exception("Invalid remote operation");
         final String base=address,pin=fingerprint;

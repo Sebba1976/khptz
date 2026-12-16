@@ -18,7 +18,7 @@ Versions use `major.minor.(base patch + workflow run number)`. Workflow reruns r
 | `KH-Studio-Remote-X.Y.Z.apk` | Android remote, release-signed with a persistent update identity |
 | `org.thirlmere.khstudio.streamDeckPlugin` | Direct Elgato plugin installation/update |
 | `KH-Studio-15-Key.streamDeckProfile` | Manual profile-import fallback |
-| `KH-Studio-X.Y.Z-Windows.zip` | Portable launcher and complete app source, excluding dependencies and runtime data |
+| `KH-Studio-X.Y.Z-Windows.zip` | Portable launcher/app source with its two runtime modules, excluding build dependencies and user data |
 | `SHA256SUMS.txt` | SHA-256 checksums of all five downloads, including the APK |
 
 The executable is an NSIS installer built with electron-builder. Installation is per user by default; it adds Start menu/desktop shortcuts. The app's identity and data folder remain stable between releases. Local settings and held-frame data are not shipped or removed during updates. OBS and Stream Deck remain vendor-installed prerequisites. Zoom is connected through OBS Virtual Camera.
