@@ -19,7 +19,22 @@ function parseLink(text) {
   if(!native&&address.origin!==location.origin)throw Error('Open the pairing link in this browser to connect to that PC');return data;
 }
 function bindNative(data){if(native)native.configure(JSON.stringify({address:data.address,fingerprint:data.fingerprint}));}
-async function pair(){try{const data=parseLink($('pairLink').value);connection={address:data.address,fingerprint:data.fingerprint};bindNative(connection);const result=await request('pair',{code:data.code,name:$('deviceName').value});connection={...connection,token:result.token};localStorage.setItem('kh-remote',JSON.stringify(connection));if(native)native.rememberToken(connection.token);history.replaceState(null,'',location.pathname);$('pairLink').value='';await refresh();}catch(error){notice(error.message);}}
+async function finishPair(result){connection={...connection,token:result.token};localStorage.setItem('kh-remote',JSON.stringify(connection));if(native)native.rememberToken(connection.token);history.replaceState(null,'',location.pathname);$('pairLink').value='';$('pairPin').value='';await refresh();}
+async function pair(){try{const data=parseLink($('pairLink').value);releaseAll();connection={address:data.address,fingerprint:data.fingerprint};bindNative(connection);await finishPair(await request('pair',{code:data.code,name:$('deviceName').value}));}catch(error){notice(error.message);}}
+let selectedPC,searching=false;
+function selectPC(pc){disconnect(false);selectedPC=pc;connection={address:pc.address,fingerprint:pc.fingerprint};bindNative(connection);$('selectedPC').textContent=`${pc.name} · ${pc.host}`;$('pinForm').hidden=false;$('pairPin').value='';$('pairPin').focus();$('pairPinButton').disabled=!pc.pinConfigured;if(!pc.pinConfigured)notice('Set a four-digit PIN in Remote control on this PC, then search again.');for(const button of $('instances').children)button.classList.toggle('selected',button.dataset.address===pc.address);}
+async function findPCs(){
+  if(!native||searching)return;searching=true;$('find').disabled=true;$('discoveryStatus').textContent='Searching your local network…';$('instances').replaceChildren();
+  try{
+    const result=await new Promise((resolve,reject)=>{const id=String(++requestId),timer=setTimeout(()=>{pending.delete(id);reject(Error('Search timed out. Try again.'));},12000);pending.set(id,{resolve,reject,timer});native.discover(id);});
+    for(const pc of result.instances||[]){const button=document.createElement('button');button.type='button';button.dataset.address=pc.address;const title=document.createElement('b');title.textContent=pc.name;const detail=document.createElement('small');detail.textContent=pc.host+(pc.pinConfigured?'':' · Set a PIN on the PC first');button.append(title,detail);button.onclick=()=>selectPC(pc);$('instances').append(button);}
+    $('discoveryStatus').textContent=$('instances').children.length?'Select your PC, then enter its PIN.':'No PCs found. Enable Remote control in KH Studio and check that both devices use the same network. Windows must allow KH Studio on your private network.';
+  }catch(error){$('discoveryStatus').textContent=error.message;}finally{searching=false;$('find').disabled=false;}
+}
+$('find').onclick=findPCs;
+$('pinForm').onsubmit=async event=>{event.preventDefault();const pin=$('pairPin').value;if(!/^[0-9]{4}$/.test(pin))return notice('Enter the four-digit PIN set on your PC.');if(native&&!selectedPC)return notice('Find and select your PC first.');$('pairPinButton').disabled=true;try{await finishPair(await request('pair',{pin,name:$('deviceName').value}));}catch(error){notice(error.message);}finally{$('pairPin').value='';$('pairPinButton').disabled=false;}};
+if(native){$('discoveryPanel').hidden=false;$('pinForm').hidden=true;}else{$('pairHint').textContent='Enter the PIN set in Remote control on this PC. The browser PWA needs this PC’s local CA certificate installed first.';}
+
 function disconnect(forget=true){releaseAll();online=false;$('console').hidden=true;$('pairPanel').hidden=false;$('connection').textContent='Pair with PC';if(forget){connection=null;localStorage.removeItem('kh-remote');if(native)native.rememberToken('');}}
 function setOnline(value){online=value;$('connection').textContent=value?'● Connected':'○ Reconnecting';$('connection').classList.toggle('connected',value);for(const button of $('deck').querySelectorAll('button'))button.disabled=!value;}
 async function refresh(){if(!connection?.token)return;try{state=await request('state');setOnline(true);$('console').hidden=false;$('pairPanel').hidden=true;$('forget').hidden=false;$('version').textContent=`v${state.version}`;$('fps').textContent=`· ${state.preview.fps} FPS`;$('program').textContent=state.obs.connected?`Program: ${state.obs.scene?.replace('KH Studio - ','')}`:'OBS offline';$('operation').textContent=state.status;$('presets').classList.toggle('selected',state.page==='B');$('ptz').classList.toggle('selected',state.page==='A');renderDeck();}catch{setOnline(false);}}
@@ -42,7 +57,7 @@ async function preview(){if(!connection?.token||!online||document.hidden||frameB
   const previous=$('frame').src;$('frame').src=source;if(previous.startsWith('blob:'))URL.revokeObjectURL(previous);$('frame').hidden=false;$('noFrame').hidden=true;lastFrame=Date.now();stale();
 }catch{}finally{frameBusy=false;}}
 async function frameLoop(){await preview();setTimeout(frameLoop,1000/(state?.preview.fps||2));}
-$('pair').onclick=pair;$('forget').onclick=()=>disconnect();$('settings').onclick=()=>{$('pairPanel').hidden=!$('pairPanel').hidden;$('forget').hidden=!connection?.token;};
+$('pair').onclick=pair;$('forget').onclick=()=>disconnect();$('settings').onclick=()=>{$('pairPanel').hidden=!$('pairPanel').hidden;$('forget').hidden=!connection?.token;if(native&&!$('pairPanel').hidden)findPCs();};
 $('presets').onclick=()=>request('page',{page:'B'}).then(refresh).catch(e=>notice(e.message));$('ptz').onclick=()=>request('page',{page:'A'}).then(refresh).catch(e=>notice(e.message));
 $('returnCamera').onclick=()=>request('camera',{}).catch(e=>notice(e.message));$('stop').onclick=()=>{releaseAll();request('stop',{}).catch(e=>notice(e.message));};
 $('scan').hidden=!native;$('scan').onclick=()=>native.scan();window.addEventListener('kh-qr',event=>{$('pairLink').value=event.detail;pair();});
@@ -54,4 +69,4 @@ const supplied=new URLSearchParams(location.hash.slice(1)).get('connect');if(sup
 if(native){const launch=native.launchLink();if(launch){$('pairLink').value=launch;pair();}}
 let refreshing=false;setInterval(async()=>{if(refreshing||document.hidden)return;refreshing=true;try{await refresh();}finally{refreshing=false;}},1000);
 setInterval(()=>{if(online&&pressed.size)request('heartbeat',{presses:[...pressed.values()].filter(p=>p.motion).map(p=>p.id)}).catch(()=>{});},350);
-setInterval(stale,500);refresh();frameLoop();
+setInterval(stale,500);refresh();frameLoop();if(native&&!connection?.token)findPCs();

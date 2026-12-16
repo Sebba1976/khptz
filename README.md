@@ -20,7 +20,7 @@ Other release files: the standalone `.streamDeckPlugin`, fallback `.streamDeckPr
 
 ## Mobile remote with live view
 
-Download **`KH-Studio-Remote-<version>.apk`** from the same release for Android, or install the HTTPS remote as a browser PWA. It mirrors the Stream Deck console and custom artwork, shows a low-bandwidth camera/Program preview (default **640px at 2 fps**), and pairs with a QR from the desktop's **Remote control** panel. PC and phone must be on the same local network.
+Download **`KH-Studio-Remote-<version>.apk`** from the same release for Android, or install the HTTPS remote as a browser PWA. It mirrors the Stream Deck console and custom artwork, shows a low-bandwidth camera/Program preview (default **640px at 2 fps**), and finds PCs automatically in the Android app. Set your own four-digit PIN in the desktop's **Remote control** panel, select the PC on the phone, and enter that PIN. QR pairing remains an optional fallback. PC and phone must be on the same local network.
 
 The APK pins the PC certificate from the QR. Browser PWA installation needs a one-time trust of the PC's local CA certificate; the desktop panel provides the download and instructions. Lost-client heartbeats expire held movement commands. See [remote installation and operation](docs/REMOTE.md).
 

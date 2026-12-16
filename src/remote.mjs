@@ -7,14 +7,16 @@ import qrcode from 'qrcode-generator';
 import { remoteIdentity, lanAddresses, isLanAddress } from './remote-tls.mjs';
 import { RemoteAuth } from './remote-auth.mjs';
 import { NAMES } from './config.mjs';
+import { RemoteDiscovery, DISCOVERY_PORT } from './remote-discovery.mjs';
 const root=join(dirname(fileURLToPath(import.meta.url)),'..');
 const types={'.html':'text/html; charset=utf-8','.js':'text/javascript','.css':'text/css','.webmanifest':'application/manifest+json','.png':'image/png'};
 export class RemoteServer {
-  constructor({store,obs,getState,action,setPage,stopOwner,stopAll,cameraOnly,notify=()=>{},addresses=lanAddresses,identity=remoteIdentity,leaseMs=1500}) {
+  constructor({store,obs,getState,action,setPage,stopOwner,stopAll,cameraOnly,notify=()=>{},addresses=lanAddresses,identity=remoteIdentity,leaseMs=1500,discoveryPort=DISCOVERY_PORT}) {
     Object.assign(this,{store,obs,getState,action,setPage,stopOwner,stopAll,cameraOnly,notify,addresses,identity,leaseMs});
     this.auth=new RemoteAuth(store.directory);this.leases=new Map();this.released=new Map();this.frames=new Map();this.queues=new Map();this.server=null;
+    this.discovery=new RemoteDiscovery({port:discoveryPort,describe:()=>this.info(),notify});this.discoveryError='';
   }
-  info(){return {enabled:Boolean(this.server),port:this.port||this.store.config.remotePort,urls:(this.ips||this.addresses()).map(ip=>`https://${ip}:${this.port||this.store.config.remotePort}/remote/`),certificateUrl:this.ips?.[0]?`http://${this.ips[0]}:${this.port+1}/kh-studio-ca.cer`:null,fingerprint:this.tls?.fingerprint,caFingerprint:this.tls?.caFingerprint,devices:this.auth.list(),fps:this.store.config.remoteFps,width:this.store.config.remoteWidth};}
+  info(){return {enabled:Boolean(this.server),pinConfigured:Boolean(this.auth.pin),discoveryAvailable:Boolean(this.discovery.socket),discoveryError:this.discoveryError,port:this.port||this.store.config.remotePort,urls:(this.ips||this.addresses()).map(ip=>`https://${ip}:${this.port||this.store.config.remotePort}/remote/`),certificateUrl:this.ips?.[0]?`http://${this.ips[0]}:${this.port+1}/kh-studio-ca.cer`:null,fingerprint:this.tls?.fingerprint,caFingerprint:this.tls?.caFingerprint,devices:this.auth.list(),fps:this.store.config.remoteFps,width:this.store.config.remoteWidth};}
   pairing() {
     if(!this.server)throw Error('Enable remote control first');
     const pair=this.auth.createPairing();return {...pair,links:(this.ips.length?this.ips:['127.0.0.1']).map(ip=>{
@@ -61,7 +63,7 @@ export class RemoteServer {
     const url=new URL(req.url,`https://${req.headers.host}`);
     try {
       if(url.pathname.startsWith('/remote/api/')) {
-        if(url.pathname==='/remote/api/pair'&&req.method==='POST'){const data=await this.body(req);return this.json(res,200,this.auth.pair(data.code,data.name,req.socket.remoteAddress));}
+        if(url.pathname==='/remote/api/pair'&&req.method==='POST'){const data=await this.body(req);return this.json(res,200,data.pin!==undefined?this.auth.pairPin(data.pin,data.name,req.socket.remoteAddress):this.auth.pair(data.code,data.name,req.socket.remoteAddress));}
         const device=this.auth.authenticate(req.headers.authorization);if(!device)return this.json(res,401,{error:'Pair this device with the PC first'});
         const deck=`remote-${device.id}`;
         if(req.method==='GET'&&url.pathname==='/remote/api/state') {
@@ -101,8 +103,9 @@ export class RemoteServer {
     try {
       await new Promise((resolve,reject)=>{this.server.once('error',reject);this.server.listen(this.port,'0.0.0.0',resolve);});
       await new Promise((resolve,reject)=>{this.bootstrap.once('error',reject);this.bootstrap.listen(this.port+1,'0.0.0.0',resolve);});
+      this.discoveryError='';await this.discovery.start().catch(error=>{this.discoveryError=error.message;this.notify('PC discovery unavailable: '+error.message);});
       this.watchdog=setInterval(()=>this.expire().catch(e=>this.notify(e.message)),200);return this.info();
     }catch(error){await this.close();throw error;}
   }
-  async close(){clearInterval(this.watchdog);for(const device of this.auth.devices)await this.release(device.id).catch(()=>{});for(const server of [this.server,this.bootstrap])if(server){server.closeAllConnections();await new Promise(resolve=>server.close(()=>resolve()));}this.server=null;this.bootstrap=null;this.auth.pairing=null;this.frames.clear();}
+  async close(){clearInterval(this.watchdog);await this.discovery.close();for(const device of this.auth.devices)await this.release(device.id).catch(()=>{});for(const server of [this.server,this.bootstrap])if(server){server.closeAllConnections();await new Promise(resolve=>server.close(()=>resolve()));}this.server=null;this.bootstrap=null;this.auth.pairing=null;this.frames.clear();}
 }

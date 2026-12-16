@@ -50,14 +50,14 @@ public class MainActivity extends AppCompatActivity {
     private JSONObject request(String path,String method,String body,String token,boolean image) throws Exception {
         if(!path.matches("(?:pair|state|action|page|heartbeat|release|stop|camera|frame(?:\\?source=(?:camera|program))?)")||!(method.equals("GET")||method.equals("POST")))throw new Exception("Invalid remote operation");
         final String base=address,pin=fingerprint;
-        if(base.isEmpty()||!pin.matches("[a-fA-F0-9]{64}"))throw new Exception("Scan a pairing QR first");
+        if(base.isEmpty()||!pin.matches("[a-fA-F0-9]{64}"))throw new Exception("Find and select your KH Studio PC first");
         URL url=new URL(base+"/remote/api/"+path);
         SSLContext context=SSLContext.getInstance("TLS");
         context.init(null,new TrustManager[]{new X509TrustManager(){
             public X509Certificate[] getAcceptedIssuers(){return new X509Certificate[0];}
             public void checkClientTrusted(X509Certificate[] chain,String type) throws java.security.cert.CertificateException{throw new java.security.cert.CertificateException("Client certificates not supported");}
             public void checkServerTrusted(X509Certificate[] chain,String type) throws java.security.cert.CertificateException{
-                try {chain[0].checkValidity();byte[] hash=MessageDigest.getInstance("SHA-256").digest(chain[0].getEncoded());StringBuilder actual=new StringBuilder();for(byte b:hash)actual.append(String.format("%02x",b));if(!MessageDigest.isEqual(actual.toString().getBytes(StandardCharsets.US_ASCII),pin.toLowerCase().getBytes(StandardCharsets.US_ASCII)))throw new Exception("Certificate differs from pairing QR");}
+                try {chain[0].checkValidity();byte[] hash=MessageDigest.getInstance("SHA-256").digest(chain[0].getEncoded());StringBuilder actual=new StringBuilder();for(byte b:hash)actual.append(String.format("%02x",b));if(!MessageDigest.isEqual(actual.toString().getBytes(StandardCharsets.US_ASCII),pin.toLowerCase().getBytes(StandardCharsets.US_ASCII)))throw new Exception("PC identity changed. Find and select the PC again.");}
                 catch(Exception error){throw new java.security.cert.CertificateException(error);}
             }
         }},null);
@@ -76,6 +76,7 @@ public class MainActivity extends AppCompatActivity {
         } finally {connection.disconnect();}
     }
     public class Bridge {
+        @JavascriptInterface public void discover(String id){network.submit(()->{try{result(id,true,new JSONObject().put("instances",LanDiscovery.scan(address)).toString());}catch(Exception error){result(id,false,"Could not search this network. Check Wi-Fi and try again.");}});}
         @JavascriptInterface public void configure(String text){try{JSONObject info=new JSONObject(text);URL url=new URL(info.getString("address"));String pin=info.getString("fingerprint");if(!url.getProtocol().equals("https")||!url.getPath().isEmpty()||url.getUserInfo()!=null||!pin.matches("[a-fA-F0-9]{64}"))return;address=info.getString("address");fingerprint=pin;preferences.edit().putString("address",address).putString("fingerprint",fingerprint).apply();}catch(Exception ignored){}}
         @JavascriptInterface public void rememberToken(String token){if(token.isEmpty()||token.matches("[A-Za-z0-9_-]{43}"))preferences.edit().putString("token",token).apply();}
         @JavascriptInterface public String launchLink(){String value=launch;launch="";return value;}

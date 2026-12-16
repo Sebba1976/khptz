@@ -13,7 +13,7 @@ app.whenReady().then(async()=>{
   try {
     const store=new ConfigStore(directory);store.update({remotePort:19142});const layouts=JSON.parse(readFileSync(new URL('../src/layouts.json',import.meta.url),'utf8'));let page='B';
     const jpeg=nativeImage.createFromPath(fileURLToPath(new URL('../icons/plugin.png',import.meta.url))).resize({width:640}).toJPEG(55);
-    remote=new RemoteServer({store,obs:{call:async()=>({imageData:'data:image/jpg;base64,'+jpeg.toString('base64')})},addresses:()=>[],getState:async()=>({app:'KH Studio',version:'smoke',page,keys:layouts[page],obs:{connected:true,collection:NAMES.collection,scene:NAMES.camera},status:'Ready'}),action:async()=>{},setPage:async(_device,value)=>page=value,stopOwner:async()=>{},stopAll:async()=>{},cameraOnly:async()=>{}});
+    remote=new RemoteServer({store,discoveryPort:0,obs:{call:async()=>({imageData:'data:image/jpg;base64,'+jpeg.toString('base64')})},addresses:()=>[],getState:async()=>({app:'KH Studio',version:'smoke',page,keys:layouts[page],obs:{connected:true,collection:NAMES.collection,scene:NAMES.camera},status:'Ready'}),action:async()=>{},setPage:async(_device,value)=>page=value,stopOwner:async()=>{},stopAll:async()=>{},cameraOnly:async()=>{}});
     await remote.start();window=new BrowserWindow({width:430,height:920,show:false,webPreferences:{partition:'remote-smoke-'+randomUUID(),backgroundThrottling:false,sandbox:true,contextIsolation:true,nodeIntegration:false}});
     window.webContents.session.setCertificateVerifyProc((request,callback)=>{try{callback(request.hostname==='127.0.0.1'&&fingerprint(request.certificate.data)===remote.tls.fingerprint?0:-3);}catch{callback(-2);}});
     await window.loadURL(remote.pairing().links[0].url);

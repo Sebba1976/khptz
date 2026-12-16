@@ -42,6 +42,8 @@ jobs:
         run: npm test
       - name: Test paired mobile UI, HTTPS preview and PWA service worker
         run: npm run smoke:remote
+      - name: Test APK local-file UI, PC discovery and PIN pairing
+        run: npm run smoke:native-remote
       - name: Build desktop installer, plugin and portable bundle
         run: npm run dist:win
         env:
@@ -155,9 +157,9 @@ jobs:
 
           In KH Studio, use **Stream Deck → Install / update plugin** and select **KH Studio - Presets**. Switch opens the separate **KH Studio - PTZ** profile. Quit any older portable/background controller before opening this update. Replace legacy KH Camera / OBS or KH Studio 15-key profiles with these two profiles; app edits update their matching labels and images automatically.
 
-          This update repairs OBS Program preview rendering. The preview starts automatically and follows OBS’s current Program scene, with visible connection errors. OBS Studio and Elgato Stream Deck remain separate prerequisites.
+          OBS Program preview starts automatically and follows OBS’s current Program scene, with visible connection errors. OBS Studio and Elgato Stream Deck remain separate prerequisites.
 
-          Download **KH-Studio-Remote-*.apk** for the signed Android remote. Connect to the PC's Wi-Fi/network, open **Remote control** in KH Studio, enable it, create a pairing QR, then scan the QR in the Android app. The HTTPS remote is also installable as a browser PWA after trusting the PC's local CA certificate; setup instructions are in the desktop Remote control panel.
+          Download **KH-Studio-Remote-*.apk** for the signed Android remote. Update both the PC app and APK for automatic PC discovery and PIN pairing. In the PC app’s **Remote control** panel, choose a **four-digit PIN**, enable the remote and apply. On the phone, choose **Find KH Studio PCs**, select your PC, enter the PIN and connect. Both devices must use the same local network. QR/link pairing remains under Other connection options. The browser PWA uses the PIN after its one-time local certificate setup.
 
           Also included: the standalone `.streamDeckPlugin`, two fallback `.streamDeckProfile` files, a portable/source ZIP and `SHA256SUMS.txt`. Camera settings and custom button images persist in `%APPDATA%/KH Studio` across updates.
 

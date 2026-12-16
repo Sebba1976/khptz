@@ -14,6 +14,9 @@ test('local API enforces origin and token, saves buttons and renders main page',
   const headers={'Content-Type':'application/json','X-KH-Token':state.token};
   const save=await fetch(base+'/api/button',{method:'POST',headers,body:JSON.stringify({page:'B',slot:'3,0',value:{mode:'share',title:'Slides'}})});assert.equal(save.status,200);
   const fresh=await(await fetch(base+'/api/state')).json();assert.equal(fresh.keys['3,0'].title,'Slides');
+  const pinSave=await fetch(base+'/api/remote/config',{method:'POST',headers,body:JSON.stringify({pin:'0042'})});assert.equal(pinSave.status,200);assert.equal((await pinSave.json()).pinConfigured,true);
+  const publicState=await(await fetch(base+'/api/state')).json();assert.equal(publicState.pin,undefined);assert.equal(publicState.config.remotePin,undefined);assert.ok(!JSON.stringify(publicState).includes('remote-pin'));
+  const invalidPin=await fetch(base+'/api/remote/config',{method:'POST',headers,body:JSON.stringify({pin:'123'})});assert.equal(invalidPin.status,400);assert.ok(app.remote.auth.pairPin('0042','Phone','local-test').token);
   assert.equal((await fetch(base+'/api/page',{method:'POST',headers,body:JSON.stringify({page:'A'})})).status,200);
   assert.equal((await(await fetch(base+'/api/state')).json()).page,'A');
   const html=await(await fetch(base+'/')).text();assert.ok(html.includes('KH Studio'));assert.ok(html.includes('Hold frame'));
@@ -34,7 +37,7 @@ test('Program preview follows fresh OBS output outside the managed collection an
 
 test('updated clients reject an older background service instead of silently reusing it',async t=>{
   let protocol;
-  const server=createServer((_req,res)=>{res.setHeader('Content-Type','application/json');res.end(JSON.stringify({app:'KH Studio',serviceProtocol:protocol}));});
+  const server=createServer((_req,res)=>{res.setHeader('Content-Type','application/json');res.end(JSON.stringify({app:'KH Studio',serviceProtocol:protocol,capabilities:protocol===2?{remotePin:1}:{}}));});
   await new Promise(resolve=>server.listen(19113,'127.0.0.1',resolve));t.after(()=>new Promise(resolve=>server.close(resolve)));
   await assert.rejects(()=>ensureService(19113),/older KH Studio background service/);
   protocol=2;assert.equal(await ensureService(19113),null);

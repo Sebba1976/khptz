@@ -79,7 +79,7 @@ export function createApplication({ store = new ConfigStore(), obs, camera, port
   }
   async function state(device = 'dashboard', selectedPage) {
     const currentPage=['A','B'].includes(selectedPage)?selectedPage:page(device);
-    return { app: 'KH Studio', version: VERSION, serviceProtocol:2, capabilities:{remote:true,streamDeckProfiles:2,programPreview:2}, token, ...store.publicData(), layouts,
+    return { app: 'KH Studio', version: VERSION, serviceProtocol:2, capabilities:{remote:true,streamDeckProfiles:2,programPreview:2,remotePin:1,remoteDiscovery:1}, token, ...store.publicData(), layouts,
       page: currentPage, keys: Object.fromEntries(Object.keys(layouts.B).map(slot => [slot, key(device,slot,currentPage)])),
       obs: output, lastError, status: engine.status, busy: engine.busy || setupBusy,
       deckConnected: Date.now() - deckSeen < 5000, streamDeck:installedDeckPlugins(), messages, devices: setup.discovery || null };
@@ -118,6 +118,7 @@ export function createApplication({ store = new ConfigStore(), obs, camera, port
         const data = await readBody(req); let result = {};
         switch (url.pathname) {
           case '/api/remote/config': {
+            if(data.pin!==undefined)remote.auth.setPin(data.pin);
             if(data.port!==undefined&&remote.server&&Number(data.port)!==remote.port)await remote.close();
             store.update({...(data.enabled!==undefined?{remoteEnabled:data.enabled}:{}),...(data.port!==undefined?{remotePort:data.port}:{}),...(data.fps!==undefined?{remoteFps:data.fps}:{}),...(data.width!==undefined?{remoteWidth:data.width}:{})});
             if(store.config.remoteEnabled){try{await remote.start();}catch(error){store.update({remoteEnabled:false});throw error;}}
@@ -194,7 +195,7 @@ export function createApplication({ store = new ConfigStore(), obs, camera, port
 export async function ensureService(port = Number(process.env.KH_STUDIO_PORT) || 19101) {
   if (!Number.isInteger(port) || port < 1024 || port > 65535) throw Error('Invalid local service port');
   const base = `http://127.0.0.1:${port}`;
-  try { const response = await fetch(`${base}/api/state`); const state = await response.json(); if (state.app === 'KH Studio') {if(state.serviceProtocol!==2)throw Error('An older KH Studio background service is still running. Quit the old desktop/portable controller and restart KH Studio to load the profile-sync and OBS-preview fixes.');return null;} throw Error(`Port ${port} is already in use`); }
+  try { const response = await fetch(`${base}/api/state`); const state = await response.json(); if (state.app === 'KH Studio') {if(state.serviceProtocol!==2||state.capabilities?.remotePin!==1)throw Error('An older KH Studio background service is still running. Quit the old desktop/portable controller and restart KH Studio to load the updated remote pairing and controller.');return null;} throw Error(`Port ${port} is already in use`); }
   catch(error) { if (!/fetch failed/i.test(error.message)) throw error; }
   const app = createApplication({ port });
   try {
@@ -205,7 +206,7 @@ export async function ensureService(port = Number(process.env.KH_STUDIO_PORT) ||
     return app;
   }
   catch(error) {
-    if (error.code === 'EADDRINUSE') { const state = await (await fetch(`${base}/api/state`)).json(); if (state.app === 'KH Studio' && state.serviceProtocol===2) return null; }
+    if (error.code === 'EADDRINUSE') { const state = await (await fetch(`${base}/api/state`)).json(); if (state.app === 'KH Studio' && state.serviceProtocol===2 && state.capabilities?.remotePin===1) return null; }
     throw error;
   }
 }
