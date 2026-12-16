@@ -1,0 +1,17 @@
+node_modules/
+release/
+dist/
+coverage/
+__pycache__/
+*.pyc
+*.log
+.env
+.env.*
+!.env.example
+.DS_Store
+Thumbs.db
+settings.json
+frames/
+icons/app.ico
+*.pfx
+*.p12

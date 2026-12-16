@@ -1,0 +1,102 @@
+name: Build and release
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Test and build Windows installers
+    runs-on: windows-latest
+    timeout-minutes: 30
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '24'
+          cache: npm
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: '3.13'
+      - name: Install locked build dependencies
+        run: npm ci
+      - name: Assign a unique release version
+        id: version
+        run: npm run release:version
+      - name: Test switching, setup and Stream Deck integration
+        run: npm test
+      - name: Build desktop installer, plugin and portable bundle
+        run: npm run dist:win
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - name: Smoke test the packaged desktop application
+        run: npm run smoke:desktop -- --packaged
+      - name: Verify release files and checksums
+        run: node tools/verify-artifacts.mjs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: windows-release
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
+          path: |
+            dist/*.exe
+            dist/*.zip
+            dist/*.streamDeckPlugin
+            dist/*.streamDeckProfile
+            dist/SHA256SUMS.txt
+
+  publish:
+    name: Publish GitHub release
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: windows-release
+          path: dist
+      - name: Publish this tested update
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ needs.build.outputs.tag }}
+          RELEASE_VERSION: ${{ needs.build.outputs.version }}
+          RELEASE_COMMIT: ${{ github.sha }}
+        shell: bash
+        run: |
+          cat > release-notes.md <<'NOTES'
+          Download **KH-Studio-*-Setup.exe** for the Windows desktop installer. It includes the runtime and bundled Stream Deck plugin.
+
+          In KH Studio, use **Stream Deck → Install / update plugin** and select the KH Studio 15-key profile. OBS Studio and Elgato Stream Deck remain separate prerequisites.
+
+          Also included: the standalone `.streamDeckPlugin`, fallback `.streamDeckProfile`, a portable/source ZIP and `SHA256SUMS.txt`. Camera settings and custom button images persist in `%APPDATA%/KH Studio` across updates.
+
+          This build is unsigned. Physical PTZ travel timing and the Zoom camera selection still require local setup.
+          NOTES
+          assets=(dist/*)
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" "${assets[@]}" --clobber
+          else
+            gh release create "$RELEASE_TAG" "${assets[@]}" \
+              --target "$RELEASE_COMMIT" --title "KH Studio $RELEASE_VERSION" \
+              --notes-file release-notes.md --generate-notes --latest
+          fi

@@ -1,0 +1,102 @@
+import { mkdirSync, readFileSync, writeFileSync, renameSync, existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { homedir } from 'node:os';
+import { EventEmitter } from 'node:events';
+
+export const NAMES = Object.freeze({
+  collection: 'KH Studio v1', camera: 'KH Studio - Camera', share: 'KH Studio - Share',
+  black: 'KH Studio - Black', freeze: 'KH Studio - Hold',
+  usb: 'KH Studio - USB Camera', display: 'KH Studio - Display', still: 'KH Studio - Still'
+});
+export const DEFAULTS = Object.freeze({
+  obsUrl: 'ws://127.0.0.1:4455', obsPassword: '', cameraUrl: 'http://192.168.100.88',
+  cameraUsername: '', cameraPassword: '', panSpeed: 8, tiltSpeed: 8, zoomSpeed: 5,
+  transitionMode: 'freeze', presetHoldMs: 3000, fadeBlackMs: 250,
+  fadeReturnMs: 400, shareFadeMs: 250, usbDevice: '', displayId: '',
+  autoVirtualCam: false, setupComplete: false
+});
+const modes = new Set(['noop', 'preset', 'ptz', 'zoom', 'home', 'share', 'black', 'camera', 'layout', 'stop', 'startvirtual']);
+const directions = new Set(['up', 'down', 'left', 'right', 'leftup', 'rightup', 'leftdown', 'rightdown', 'zoomin', 'zoomout']);
+export function validateKey(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw Error('Invalid button');
+  const out = {};
+  if (!modes.has(value.mode)) throw Error('Choose a valid button action');
+  out.mode = value.mode;
+  out.title = String(value.title ?? '').slice(0, 40);
+  if (value.direction !== undefined) {
+    if (!directions.has(value.direction)) throw Error('Invalid movement direction');
+    out.direction = value.direction;
+  }
+  if (value.preset !== undefined) {
+    if (!Number.isInteger(Number(value.preset)) || Number(value.preset) < 1 || Number(value.preset) > 255) throw Error('Preset must be 1–255');
+    out.preset = Number(value.preset);
+  }
+  if (value.holdMs !== undefined && value.holdMs !== '') {
+    const n = Number(value.holdMs);
+    if (!Number.isFinite(n) || n < 250 || n > 60000) throw Error('Preset wait must be 250–60000 ms');
+    out.holdMs = n;
+  }
+  if (value.transitionMode) {
+    if (!['freeze', 'black'].includes(value.transitionMode)) throw Error('Invalid transition mode');
+    out.transitionMode = value.transitionMode;
+  }
+  if (value.customIcon) {
+    if (typeof value.customIcon !== 'string' || value.customIcon.length > 350000 || !/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(value.customIcon)) throw Error('Use a PNG image under 250 KB');
+    out.customIcon = value.customIcon;
+  }
+  return out;
+}
+export function validateConfig(patch) {
+  const out = {};
+  for (const [key, value] of Object.entries(patch)) {
+    if (!(key in DEFAULTS)) continue;
+    if (['setupComplete', 'autoVirtualCam'].includes(key)) { out[key] = Boolean(value); continue; }
+    if (typeof DEFAULTS[key] === 'number') {
+      const n = Number(value);
+      const limits = { panSpeed: [1,20], tiltSpeed: [1,15], zoomSpeed: [0,7], presetHoldMs: [250,60000] }[key] || [50,10000];
+      if (!Number.isFinite(n) || n < limits[0] || n > limits[1]) throw Error(`${key} must be ${limits[0]}–${limits[1]}`);
+      out[key] = n;
+    } else out[key] = String(value).slice(0, 2048);
+  }
+  if (out.obsUrl) {
+    const url = new URL(out.obsUrl);
+    if (!['ws:', 'wss:'].includes(url.protocol) || !['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)) throw Error('OBS must run on this PC (localhost WebSocket)');
+  }
+  if (out.cameraUrl) {
+    const url = new URL(/^https?:\/\//i.test(out.cameraUrl) ? out.cameraUrl : `http://${out.cameraUrl}`);
+    if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) throw Error('Enter an HTTP camera address; use the separate password fields');
+    out.cameraUrl = url.origin;
+  }
+  if (out.transitionMode && !['freeze','black'].includes(out.transitionMode)) throw Error('Invalid transition mode');
+  return out;
+}
+export class ConfigStore extends EventEmitter {
+  constructor(directory = process.env.KH_STUDIO_DATA || join(process.env.APPDATA || homedir(), 'KH Studio')) {
+    super(); this.directory = directory; mkdirSync(directory, { recursive: true });
+    this.file = join(directory, 'settings.json');
+    this.data = { version: 1, config: { ...DEFAULTS }, buttons: {} };
+    if (existsSync(this.file)) {
+      const saved = JSON.parse(readFileSync(this.file, 'utf8'));
+      this.data.config = { ...DEFAULTS, ...validateConfig(saved.config || {}) };
+      for (const [key, value] of Object.entries(saved.buttons || {})) {
+        if (/^[AB]:[0-4],[0-2]$/.test(key)) this.data.buttons[key] = validateKey(value);
+      }
+    }
+  }
+  get config() { return this.data.config; }
+  save() {
+    writeFileSync(this.file + '.tmp', JSON.stringify(this.data, null, 2), { mode: 0o600 });
+    renameSync(this.file + '.tmp', this.file); this.emit('change');
+  }
+  update(patch) { Object.assign(this.config, validateConfig(patch)); this.save(); }
+  button(page, slot, value) {
+    const key = `${page}:${slot}`;
+    if (!/^[AB]:[0-4],[0-2]$/.test(key)) throw Error('Invalid button slot');
+    if (value === null) delete this.data.buttons[key]; else this.data.buttons[key] = validateKey(value);
+    this.save();
+  }
+  publicData() {
+    const { obsPassword, cameraPassword, ...config } = this.config;
+    return { config, buttons: this.data.buttons, hasObsPassword: Boolean(obsPassword), hasCameraPassword: Boolean(cameraPassword) };
+  }
+}

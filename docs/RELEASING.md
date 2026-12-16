@@ -1,0 +1,49 @@
+# Release maintenance
+
+The canonical repository is https://github.com/Sebba1976/khptz. Develop from a clone of this repository. The earlier `FIRST_VERSION` folder is a local historical copy and is not the Git checkout.
+
+## Ordinary updates
+
+Commit changes and push to `main`, or merge a pull request. [Build and release](../.github/workflows/release.yml) handles testing, versioning, packaging, smoke testing, checksums, tags and publication. A successful run creates a separate stable release and marks it latest. A failure publishes no new release. There are no release credentials to maintain beyond GitHub's own job token.
+
+The build runs on Windows; publication runs in a separate job with `contents: write`. The build and all pull-request jobs have read-only repository permissions. Official actions are pinned to commit SHAs. Dependencies are pinned by the lockfile and installed with `npm ci`.
+
+Versions use `major.minor.(base patch + workflow run number)`. Workflow reruns reuse the same version and replace that release's assets, rather than creating a duplicate release. Do not rename/recreate the workflow or reset its run numbering without checking for tag collisions. The base remains in source control; the generated version updates `package.json` and the lockfile only in the runner checkout. Elgato's four-part manifest uses the same version followed by `.0`.
+
+## Release downloads
+
+| File | Purpose |
+| --- | --- |
+| `KH-Studio-X.Y.Z-Setup.exe` | Windows x64 desktop installer, runtime, tray controller and bundled Stream Deck package |
+| `org.thirlmere.khstudio.streamDeckPlugin` | Direct Elgato plugin installation/update |
+| `KH Studio - 15 Key.streamDeckProfile` | Manual profile-import fallback |
+| `KH-Studio-X.Y.Z-Windows.zip` | Portable launcher and complete app source, excluding dependencies and runtime data |
+| `SHA256SUMS.txt` | SHA-256 checksums of the four downloads |
+
+The executable is an NSIS installer built with electron-builder. Installation is per user by default; it adds Start menu/desktop shortcuts. The app's identity and data folder remain stable between releases. Local settings and held-frame data are not shipped or removed during updates. OBS and Stream Deck remain vendor-installed prerequisites. Zoom is connected through OBS Virtual Camera.
+
+## Build locally
+
+Use a clean checkout or a new worktree, then:
+
+```powershell
+npm ci
+npm test
+npm run dist:win
+npm run smoke:desktop -- --packaged
+node tools/verify-artifacts.mjs
+```
+
+To preview a specific version in that checkout: `node tools/version.mjs --version 0.2.0` before building. This edits local package metadata; do not commit an automatically derived patch as a new base by mistake.
+
+The smoke test opens a hidden packaged window against an isolated service/data directory and validates the rendered key count, API identity and version. It does not move a camera, join Zoom, install the app globally or overwrite live user settings. The existing core tests also use camera/OBS test doubles.
+
+## Troubleshooting Actions
+
+- **A test or build fails:** open the failed step's log, fix the source and push. Nothing is released from that failed build.
+- **Publishing is denied:** check repository Actions settings and organization policy. The publish job requests `contents: write`; no personal token is expected.
+- **Rerun after a transient download failure:** rerun the failed jobs from Actions. The version stays the same; uploads use `--clobber` if the release already exists.
+- **Installer/profile assets look inconsistent:** `tools/verify-artifacts.mjs` checks their version and SHA hashes before upload. Generated `release/` and `dist/` directories are ignored by Git.
+- **Users receive an unsigned-app prompt:** current releases are unsigned. Signing requires a separately configured Windows signing identity; this repository does not contain a certificate or private key.
+
+Auto-publication is implemented; in-app update downloading or silent installation is not. Users install the next Setup.exe over the existing installation and use the app's Stream Deck menu to update the plugin.

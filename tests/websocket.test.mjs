@@ -1,0 +1,45 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { ObsWebSocket } from '../src/obs.mjs';
+import { createApplication } from '../src/app.mjs';
+import { NAMES } from '../src/config.mjs';
+import { FakeOBS, temporaryStore } from './helpers.mjs';
+import { socketServer, until } from './ws-server.mjs';
+const hash=text=>createHash('sha256').update(text).digest('base64');
+
+test('OBS v5 authenticates, multiplexes calls and reconnects after disconnect',async t=>{
+  let peer,connections=0;const errors=[];
+  const server=await socketServer(p=>{
+    peer=p;connections++;p.send({op:0,d:{rpcVersion:1,authentication:{salt:'fixture-salt',challenge:'fixture-challenge'}}});
+    p.onMessage(m=>{
+      if(m.op===1){if(m.d.authentication!==hash(hash('passwordfixture-salt')+'fixture-challenge'))errors.push('wrong auth');p.send({op:2,d:{negotiatedRpcVersion:1}});}
+      if(m.op===6)p.send({op:7,d:{...m.d,requestStatus:{result:true,code:100},responseData:{obsVersion:'fixture',request:m.d.requestType}}});
+    });
+  });t.after(()=>server.close());
+  const client=new ObsWebSocket(()=>({obsUrl:`ws://127.0.0.1:${server.port}`,obsPassword:'password'}));t.after(()=>client.close());
+  const results=await Promise.all([client.call('GetVersion'),client.call('GetStats')]);assert.equal(results[0].request,'GetVersion');assert.equal(results[1].request,'GetStats');assert.deepEqual(errors,[]);
+  peer.close();await until(()=>!client.identified);assert.equal((await client.call('GetVersion')).obsVersion,'fixture');assert.equal(connections,2);
+});
+
+test('Stream Deck bridge registers, renders both layouts, recalls presets, and stops on release',async t=>{
+  const store=temporaryStore(t),obs=new FakeOBS(),commands=[];
+  store.update({setupComplete:true,obsPassword:'fixture-password'});
+  const camera={preset:async n=>commands.push(`preset:${n}`),panTilt:async d=>commands.push(d),zoom:async d=>commands.push(d)};
+  const app=createApplication({store,obs,camera,port:19111});app.engine.wait=async()=>{};await app.start();t.after(()=>app.close());
+  const events=[];let deck;
+  const server=await socketServer(peer=>{deck=peer;peer.onMessage(m=>events.push(m));});t.after(()=>server.close());
+  const child=spawn(process.execPath,[fileURLToPath(new URL('../src/plugin.mjs',import.meta.url)),'-port',String(server.port),'-pluginUUID','org.thirlmere.khstudio','-registerEvent','registerPlugin'],{env:{...process.env,KH_STUDIO_PORT:'19111'},stdio:['ignore','pipe','pipe']});
+  let stderr='';child.stderr.on('data',data=>stderr+=data);t.after(async()=>{child.kill();await new Promise(resolve=>child.once('exit',resolve));assert.equal(stderr,'');});
+  await until(()=>events.some(m=>m.event==='registerPlugin'));
+  for(const [col,row]of [[0,0],[1,0],[4,2]])deck.send({event:'willAppear',device:'test',context:`ctx${col}${row}`,payload:{coordinates:{column:col,row},settings:{}}});
+  await until(()=>events.some(m=>m.event==='setTitle'&&m.context==='ctx00'&&m.payload.title==='Wide'));
+  deck.send({event:'keyDown',context:'ctx00'});await until(()=>commands.includes('preset:1'));await until(()=>obs.current===NAMES.camera);
+  deck.send({event:'keyDown',context:'ctx42'});await until(()=>events.some(m=>m.event==='setTitle'&&m.context==='ctx10'&&m.payload.title==='Up'));
+  deck.send({event:'keyDown',context:'ctx10'});deck.send({event:'keyUp',context:'ctx10'});await until(()=>commands.includes('ptzstop'));
+  assert.ok(commands.indexOf('up')<commands.indexOf('ptzstop'));
+  deck.send({event:'sendToPlugin',context:'ctx00',payload:{command:'open',page:'B',slot:'0,0'}});
+  await until(()=>events.some(m=>m.event==='openUrl'));assert.ok(events.find(m=>m.event==='openUrl').payload.url.includes('slot=0%2C0'));
+});

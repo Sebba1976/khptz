@@ -1,0 +1,140 @@
+const $ = id => document.getElementById(id);
+let state, editSlot, editPage, customIcon, showingPreview = false, previewBusy = false, toastTimer;
+const pressed = new Map();
+const configFields = ['cameraUrl','obsUrl','cameraUsername','transitionMode','presetHoldMs','fadeBlackMs','fadeReturnMs','shareFadeMs','panSpeed','tiltSpeed','zoomSpeed','autoVirtualCam'];
+function toast(message, error = false) { clearTimeout(toastTimer); $('toast').textContent = message; $('toast').classList.toggle('error',error); $('toast').hidden = false; toastTimer = setTimeout(() => $('toast').hidden = true, error ? 12000 : 6000); }
+async function api(path, data) {
+  const response = await fetch(`/api/${path}`, data === undefined ? {} : { method:'POST', headers:{'Content-Type':'application/json','X-KH-Token':state?.token || ''}, body:JSON.stringify(data) });
+  const result = await response.json(); if (!response.ok) throw Error(result.error || 'Connection failed'); return result;
+}
+async function run(operation, message) {
+  try { const result = await operation(); if (message || result?.message) toast(result?.message || message); await refresh(); return result; }
+  catch(error) { toast(error.message,true); }
+}
+function setConnection(id,text,online) { $(id).textContent = `${online ? '●' : '○'} ${text}`; $(id).classList.toggle('online',online); }
+let renderFingerprint = '';
+function render() {
+  $('versionBadge').textContent = `V${state.version}`;
+  setConnection('obsStatus',state.obs.connected ? 'OBS connected' : 'OBS offline',state.obs.connected);
+  setConnection('deckStatus','Stream Deck',state.deckConnected);
+  setConnection('virtualStatus',state.obs.virtualCamera ? 'Virtual Camera on' : 'Virtual Camera off',state.obs.virtualCamera);
+  $('operation').textContent = state.status;
+  $('currentScene').textContent = state.obs.scene?.replace('KH Studio - ','') || 'Waiting for OBS';
+  $('outputDescription').textContent = state.obs.connected ? (state.obs.collection === 'KH Studio v1' ? 'OBS Program → OBS Virtual Camera → Zoom' : `Active collection: ${state.obs.collection}. Select KH Studio v1 to use the controller.`) : state.lastError || 'Open setup to connect OBS.';
+  $('pageTitle').textContent = state.page === 'B' ? 'Presets & presentation' : 'Find your frame';
+  $('pageSubtitle').textContent = state.page === 'B' ? 'A clear picture. A quiet change.' : 'Hold to move. Release to stop.';
+  $('presetsTab').classList.toggle('active',state.page === 'B'); $('ptzTab').classList.toggle('active',state.page === 'A');
+  const fingerprint = JSON.stringify([state.page,state.keys,$('editMode').checked]);
+  if (renderFingerprint !== fingerprint) {
+    renderFingerprint = fingerprint; $('deck').replaceChildren();
+    for (let row=0;row<3;row++) for(let col=0;col<5;col++) {
+      const slot = `${col},${row}`, key = state.keys[slot]; const button = document.createElement('button');
+      button.className = `key${key.mode === 'noop' ? ' blank' : ''}${$('editMode').checked ? ' editable' : ''}`;
+      button.type = 'button'; button.title = key.title || 'Unused button'; button.setAttribute('aria-label',key.title || `Unused button ${col+1}, ${row+1}`);
+      const img = document.createElement('img'); img.src = key.customIcon || `/icons/${key.icon || 'blank'}.png`; img.alt=''; button.append(img);
+      const title = document.createElement('span'); title.textContent = key.title || ''; button.append(title);
+      button.addEventListener('pointerdown',event => {
+        if (event.button !== 0 || $('editMode').checked) return;
+        event.preventDefault(); button.setPointerCapture(event.pointerId);
+        const owner = `pointer-${event.pointerId}`; pressed.set(owner,{slot,button}); button.classList.add('held');
+        run(() => api('action',{slot,event:'down',owner}));
+      });
+      const release = event => releaseOwner(`pointer-${event.pointerId}`);
+      button.addEventListener('pointerup',release); button.addEventListener('pointercancel',release); button.addEventListener('lostpointercapture',release);
+      button.addEventListener('click',event => { if ($('editMode').checked) openEditor(slot); else if (event.detail === 0) {
+        if (['ptz','zoom'].includes(key.mode)) { toast('Use pointer press and hold for movement'); return; }
+        run(() => api('action',{slot}));
+      } });
+      $('deck').append(button);
+    }
+  }
+  $('activity').replaceChildren(...state.messages.slice().reverse().slice(0,12).map(entry => { const li=document.createElement('li'); li.textContent=`${new Date(entry.at).toLocaleTimeString()} · ${entry.message}`; return li; }));
+}
+async function releaseOwner(owner) {
+  const entry = pressed.get(owner); if (!entry) return; pressed.delete(owner); entry.button.classList.remove('held');
+  await run(() => api('action',{slot:entry.slot,event:'up',owner}));
+}
+function releaseAll() { for (const owner of [...pressed.keys()]) releaseOwner(owner); }
+window.addEventListener('blur',releaseAll); document.addEventListener('visibilitychange',() => { if(document.hidden) releaseAll(); });
+window.addEventListener('pagehide',() => { for (const [owner,{slot}] of pressed) fetch('/api/action',{method:'POST',keepalive:true,headers:{'Content-Type':'application/json','X-KH-Token':state.token},body:JSON.stringify({slot,owner,event:'up'})}); });
+async function refresh() { state = await api('state'); render(); }
+function populateSetup() {
+  for (const field of configFields) { if($(field).type === 'checkbox') $(field).checked=state.config[field]; else $(field).value=state.config[field] ?? ''; }
+  $('obsPassword').value=''; $('cameraPassword').value='';
+  $('obsPassword').placeholder=state.hasObsPassword ? 'Saved — leave blank to keep' : 'OBS WebSocket password';
+  $('cameraPassword').placeholder=state.hasCameraPassword ? 'Saved — leave blank to keep' : 'Camera password, if required';
+  populateDevices(state.devices);
+}
+function populateDevices(devices) {
+  for (const [id,items,label,selected] of [['usbDevice',devices?.cameras,'Automatic camera selection',state.config.usbDevice],['displayId',devices?.displays,'Highest numbered display (automatic)',state.config.displayId]]) {
+    const select=$(id); select.replaceChildren(new Option(label,''));
+    for(const item of items || []) select.add(new Option(item.itemName,String(item.itemValue)));
+    if(selected && ![...select.options].some(x => x.value === selected)) select.add(new Option(`Saved selection — rediscover to verify`,selected));
+    select.value=selected || '';
+  }
+}
+function readConfig() {
+  const config = {}; for(const field of configFields) config[field] = $(field).type === 'checkbox' ? $(field).checked : $(field).type === 'number' ? Number($(field).value) : $(field).value;
+  for(const field of ['obsPassword','cameraPassword']) if($(field).value) config[field]=$(field).value;
+  return config;
+}
+$('setupToggle').onclick=() => { $('setupPanel').hidden=!$('setupPanel').hidden; if(!$('setupPanel').hidden) populateSetup(); };
+$('setupClose').onclick=() => $('setupPanel').hidden=true;
+$('prepareObs').onclick=() => run(() => api('prepare-obs',{}));
+$('discoverObs').onclick=() => run(async () => { const r=await api('discover-obs',{}); await refresh(); populateSetup(); return r; });
+$('discoverDevices').onclick=() => run(async () => { const r=await api('discover',{}); populateDevices(r); },'Devices discovered. Choose your camera and display below.');
+$('saveConnections').onclick=() => run(() => api('config',readConfig()),'Settings saved');
+$('setupForm').onsubmit=event => { event.preventDefault(); const choices={usbDevice:$('usbDevice').value,displayId:$('displayId').value}; run(async () => { await api('config',readConfig()); return api('setup',choices); }); };
+for(const id of ['startVirtual','virtualQuick']) $(id).onclick=() => run(() => api('virtual',{}),'Virtual Camera running. Select OBS Virtual Camera in Zoom.');
+$('stop').onclick=() => { releaseAll(); run(() => api('stop',{}),'Stop commands sent'); };
+$('cameraReturn').onclick=() => run(async () => {
+  // A dedicated operation uses the same serialized switching engine as deck keys.
+  return api('camera',{});
+});
+async function changePage(target) { if(state.page !== target) await run(() => api('page',{page:target})); }
+$('presetsTab').onclick=() => changePage('B'); $('ptzTab').onclick=() => changePage('A');
+$('editMode').onchange=() => { releaseAll(); render(); };
+function openEditor(slot) {
+  editSlot=slot; editPage=state.page; const key=state.keys[slot]; customIcon=key.customIcon || '';
+  $('editorPosition').textContent=`EDIT ${state.page === 'B' ? 'PRESETS' : 'PTZ'} · COLUMN ${Number(slot[0])+1}, ROW ${Number(slot[2])+1}`;
+  $('keyMode').value=key.mode; $('keyTitle').value=key.title || ''; $('keyPreset').value=key.preset || 1;
+  $('keyHold').value=key.holdMs || ''; $('keyTransition').value=key.transitionMode || ''; $('keyDirection').value=key.direction || 'up';
+  $('keyImage').value=''; $('keyImagePreview').src=customIcon || `/icons/${key.icon || 'blank'}.png`; $('editor').showModal();
+}
+$('cancelEdit').onclick=() => $('editor').close();
+$('clearImage').onclick=() => { customIcon=''; $('keyImagePreview').src=`/icons/${state.layouts[editPage][editSlot].icon}.png`; };
+$('keyImage').onchange=async event => {
+  const file=event.target.files[0]; if(!file)return;
+  if(file.size>8*1024*1024)return toast('Use an image smaller than 8 MB',true);
+  try {
+    const bitmap=await createImageBitmap(file); const canvas=document.createElement('canvas'); canvas.width=canvas.height=144;
+    const ctx=canvas.getContext('2d'); const scale=Math.min(144/bitmap.width,144/bitmap.height); const w=bitmap.width*scale,h=bitmap.height*scale;
+    ctx.fillStyle='#102031'; ctx.fillRect(0,0,144,144); ctx.drawImage(bitmap,(144-w)/2,(144-h)/2,w,h); bitmap.close();
+    customIcon=canvas.toDataURL('image/png'); $('keyImagePreview').src=customIcon;
+  } catch { toast('This image could not be read',true); }
+};
+$('keyForm').onsubmit=event => {
+  event.preventDefault(); const value={mode:$('keyMode').value,title:$('keyTitle').value,preset:Number($('keyPreset').value),direction:$('keyDirection').value,
+    ...($('keyHold').value?{holdMs:Number($('keyHold').value)}:{}),...($('keyTransition').value?{transitionMode:$('keyTransition').value}:{}),...(customIcon?{customIcon}:{})};
+  run(async () => { await api('button',{page:editPage,slot:editSlot,value}); $('editor').close(); },'Button saved');
+};
+$('resetButton').onclick=() => run(async () => { await api('button',{page:editPage,slot:editSlot,value:null}); $('editor').close(); },'Button restored');
+$('export').onclick=() => { const blob=new Blob([JSON.stringify({version:1,buttons:state.buttons},null,2)],{type:'application/json'}); const url=URL.createObjectURL(blob); const link=document.createElement('a'); link.href=url; link.download='KH-Studio-buttons.json'; link.click(); setTimeout(() => URL.revokeObjectURL(url),1000); };
+$('import').onchange=event => { const file=event.target.files[0]; if(file) run(async () => api('import',JSON.parse(await file.text())),'Button backup imported'); event.target.value=''; };
+$('previewToggle').onclick=() => { showingPreview=!showingPreview; $('preview').hidden=!showingPreview; $('previewPlaceholder').hidden=showingPreview; $('previewToggle').textContent=showingPreview?'Hide preview':'Show preview'; if(showingPreview) preview(); };
+async function preview() {
+  if(!showingPreview || previewBusy || document.hidden || !state?.obs.connected)return;
+  previewBusy=true;
+  try { const response=await fetch('/api/preview'); if(!response.ok)return; const url=URL.createObjectURL(await response.blob()); const old=$('preview').src; $('preview').src=url; if(old.startsWith('blob:')) URL.revokeObjectURL(old); }
+  finally { previewBusy=false; }
+}
+try {
+  await refresh(); populateSetup(); if(!state.config.setupComplete) $('setupPanel').hidden=false;
+  const query=new URLSearchParams(location.search);
+  if(['A','B'].includes(query.get('page'))) { await api('page',{page:query.get('page')}); await refresh(); }
+  if(/^[0-4],[0-2]$/.test(query.get('slot') || '')) { $('editMode').checked=true; render(); openEditor(query.get('slot')); }
+}
+catch(error) { toast(`Cannot connect to KH Studio: ${error.message}`,true); }
+let refreshing=false;
+setInterval(async () => { if(refreshing || document.hidden)return; refreshing=true; try { await refresh(); } catch {} finally { refreshing=false; } },1000);
+setInterval(() => preview().catch(() => {}),1600);
