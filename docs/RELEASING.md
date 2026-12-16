@@ -4,7 +4,7 @@ The canonical repository is https://github.com/Sebba1976/khptz. Develop from a c
 
 ## Ordinary updates
 
-Commit changes and push to `main`, or merge a pull request. [Build and release](../.github/workflows/release.yml) handles testing, versioning, packaging, smoke testing, checksums, tags and publication. A successful run creates a separate stable release and marks it latest. A failure publishes no new release. There are no release credentials to maintain beyond GitHub's own job token.
+Commit changes and push to `main`, or merge a pull request. [Build and release](../.github/workflows/release.yml) handles testing, versioning, packaging, smoke testing, checksums, tags and publication. A successful run creates a separate stable release and marks it latest. A failure publishes no new release. GitHub publication uses its temporary job token; the separate Android signing identity is maintained in the encrypted secrets described below.
 
 The build runs on Windows; publication runs in a separate job with `contents: write`. The build and all pull-request jobs have read-only repository permissions. Official actions are pinned to commit SHAs. Dependencies are pinned by the lockfile and installed with `npm ci`.
 
@@ -15,10 +15,11 @@ Versions use `major.minor.(base patch + workflow run number)`. Workflow reruns r
 | File | Purpose |
 | --- | --- |
 | `KH-Studio-X.Y.Z-Setup.exe` | Windows x64 desktop installer, runtime, tray controller and bundled Stream Deck package |
+| `KH-Studio-Remote-X.Y.Z.apk` | Android remote, release-signed with a persistent update identity |
 | `org.thirlmere.khstudio.streamDeckPlugin` | Direct Elgato plugin installation/update |
 | `KH-Studio-15-Key.streamDeckProfile` | Manual profile-import fallback |
 | `KH-Studio-X.Y.Z-Windows.zip` | Portable launcher and complete app source, excluding dependencies and runtime data |
-| `SHA256SUMS.txt` | SHA-256 checksums of the four downloads |
+| `SHA256SUMS.txt` | SHA-256 checksums of all five downloads, including the APK |
 
 The executable is an NSIS installer built with electron-builder. Installation is per user by default; it adds Start menu/desktop shortcuts. The app's identity and data folder remain stable between releases. Local settings and held-frame data are not shipped or removed during updates. OBS and Stream Deck remain vendor-installed prerequisites. Zoom is connected through OBS Virtual Camera.
 
@@ -47,3 +48,9 @@ The smoke test opens a hidden packaged window against an isolated service/data d
 - **Users receive an unsigned-app prompt:** current releases are unsigned. Signing requires a separately configured Windows signing identity; this repository does not contain a certificate or private key.
 
 Auto-publication is implemented; in-app update downloading or silent installation is not. Users install the next Setup.exe over the existing installation and use the app's Stream Deck menu to update the plugin.
+
+## Android signing identity
+
+Release jobs use `KH_ANDROID_KEYSTORE_B64`, `KH_ANDROID_STORE_PASSWORD`, `KH_ANDROID_KEY_ALIAS` and `KH_ANDROID_KEY_PASSWORD`, stored as encrypted repository Actions secrets. The original keystore/password backup lives outside Git under `%APPDATA%/KH Studio/release-signing` on the development PC. Keep a private backup: replacing this key prevents normal installation over previously signed APKs. Never commit it or include it in artifacts.
+
+The Android job runs only the signed release path outside pull requests. Pull requests build/lint a debug APK without release credentials. The APK's version name matches the desktop release; its version code is the monotonically increasing workflow run number. The publish job waits for both Windows and Android and regenerates the combined SHA256 file after downloading their artifacts.

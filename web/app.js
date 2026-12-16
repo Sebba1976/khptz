@@ -1,3 +1,4 @@
+import { initializeRemoteManager } from './remote-setup.js';
 const $ = id => document.getElementById(id);
 let state, editSlot, editPage, customIcon, showingPreview = false, previewBusy = false, toastTimer;
 const pressed = new Map();
@@ -11,6 +12,7 @@ async function run(operation, message) {
   try { const result = await operation(); if (message || result?.message) toast(result?.message || message); await refresh(); return result; }
   catch(error) { toast(error.message,true); }
 }
+initializeRemoteManager({api,notify:toast});
 function setConnection(id,text,online) { $(id).textContent = `${online ? '●' : '○'} ${text}`; $(id).classList.toggle('online',online); }
 let renderFingerprint = '';
 function render() {

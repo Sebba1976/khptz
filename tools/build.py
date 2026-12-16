@@ -20,14 +20,16 @@ if PLUGIN.exists():
         function(path)
     shutil.rmtree(PLUGIN, onexc=remove_readonly)
 PLUGIN.mkdir()
-for name in ['src', 'web', 'icons']:
+for name in ['src', 'web', 'remote', 'icons']:
     shutil.copytree(ROOT / name, PLUGIN / name, ignore=shutil.ignore_patterns('app.ico'))
 for name in ['property-inspector.html', 'inspector.js']:
     shutil.copy2(ROOT / name, PLUGIN / name)
 (PLUGIN / 'tools').mkdir()
+for dependency in ['node-forge','qrcode-generator']:
+    shutil.copytree(ROOT / 'node_modules' / dependency, PLUGIN / 'node_modules' / dependency)
 shutil.copy2(ROOT / 'tools/displays.ps1', PLUGIN / 'tools/displays.ps1')
 (PLUGIN / 'package.json').write_text(json.dumps({
-    'name':PACKAGE['name'], 'version':VERSION, 'private':True, 'type':'module'
+    'name':PACKAGE['name'], 'version':VERSION, 'private':True, 'type':'module', 'dependencies':PACKAGE.get('dependencies',{})
 }, indent=2), encoding='utf-8')
 
 # Wrap the existing 256px PNG in an ICO directory without recompressing it.
@@ -76,8 +78,8 @@ bundle = RELEASE / f'KH-Studio-{VERSION}-Windows.zip'
 with zipfile.ZipFile(bundle,'w',zipfile.ZIP_DEFLATED) as archive:
     # Whitelist source directories: never include Git data, dependencies or runtime settings.
     sources = []
-    for folder in ['src','web','icons','tools','tests','desktop','docs']:
-        sources.extend(path for path in (ROOT / folder).rglob('*') if path.is_file() and '__pycache__' not in path.parts and path.suffix != '.pyc')
+    for folder in ['src','web','remote','icons','tools','tests','desktop','docs','android']:
+        sources.extend(path for path in (ROOT / folder).rglob('*') if path.is_file() and not any(part in ['__pycache__','.gradle','build'] for part in path.relative_to(ROOT).parts) and path.suffix != '.pyc' and path.name != 'local.properties')
     for name in ['README.md','package.json','package-lock.json','property-inspector.html','inspector.js','Start KH Studio.cmd','Install Stream Deck Plugin.cmd']:
         if (ROOT / name).exists(): sources.append(ROOT / name)
     sources.extend(path for path in RELEASE.iterdir() if path.is_file() and path.suffix in ['.streamDeckPlugin','.streamDeckProfile'])

@@ -5,9 +5,14 @@
   "type": "module",
   "main": "desktop/main.mjs",
   "author": "Thirlmere KH",
-  "repository": { "type": "git", "url": "https://github.com/Sebba1976/khptz.git" },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Sebba1976/khptz.git"
+  },
   "description": "Local USB camera / Ethernet PTZ / OBS / Stream Deck / Zoom controller",
-  "engines": { "node": ">=24" },
+  "engines": {
+    "node": ">=24"
+  },
   "scripts": {
     "start": "node src/main.mjs --open",
     "test": "node --test tests/*.test.mjs",
@@ -15,6 +20,7 @@
     "desktop": "electron .",
     "dist:win": "npm run build && electron-builder --win nsis --x64 --publish never && node tools/checksums.mjs",
     "smoke:desktop": "node tools/smoke-desktop.mjs",
+    "smoke:remote": "node tools/smoke-remote.mjs",
     "release:version": "node tools/version.mjs --ci"
   },
   "devDependencies": {
@@ -28,20 +34,38 @@
       "semver": "7.8.6",
       "minimatch": "11.0.13"
     },
-    "@electron/universal": { "minimatch": "11.0.13" }
+    "@electron/universal": {
+      "minimatch": "11.0.13"
+    }
   },
   "build": {
     "appId": "org.thirlmere.khstudio.desktop",
     "productName": "KH Studio",
-    "directories": { "output": "dist" },
+    "directories": {
+      "output": "dist"
+    },
     "asar": false,
     "files": [
-      "desktop/**", "src/**", "web/**", "icons/**", "tools/displays.ps1", "package.json",
-      "release/org.thirlmere.khstudio.streamDeckPlugin", "release/KH Studio - 15 Key.streamDeckProfile",
-      "!node_modules/**"
+      "desktop/**",
+      "src/**",
+      "web/**",
+      "remote/**",
+      "icons/**",
+      "tools/displays.ps1",
+      "package.json",
+      "release/org.thirlmere.khstudio.streamDeckPlugin",
+      "release/KH Studio - 15 Key.streamDeckProfile",
+      "!node_modules/.cache/**"
     ],
     "win": {
-      "target": [{ "target": "nsis", "arch": ["x64"] }],
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
       "icon": "icons/app.ico",
       "artifactName": "KH-Studio-${version}-Setup.${ext}"
     },
@@ -54,5 +78,9 @@
       "shortcutName": "KH Studio",
       "deleteAppDataOnUninstall": false
     }
+  },
+  "dependencies": {
+    "node-forge": "1.4.5",
+    "qrcode-generator": "2.0.4"
   }
 }

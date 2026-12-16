@@ -7,5 +7,8 @@
 *.py text eol=lf
 *.ps1 text eol=crlf
 *.cmd text eol=crlf
+*.bat text eol=crlf
+android/gradlew text eol=lf
+*.jar binary
 *.png binary
 *.ico binary

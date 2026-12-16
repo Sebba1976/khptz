@@ -11,6 +11,7 @@ import { SwitchingEngine } from './engine.mjs';
 import { MotionController } from './motion.mjs';
 import { discoverObsCredentials, prepareObs } from './platform.mjs';
 import { VERSION } from './version.mjs';
+import { RemoteServer } from './remote.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const layouts = JSON.parse(readFileSync(join(root, 'src/layouts.json'), 'utf8'));
@@ -76,11 +77,15 @@ export function createApplication({ store = new ConfigStore(), obs, camera, port
     } catch (error) { output = { connected: false }; lastError = error.message; }
   }
   async function state(device = 'dashboard') {
-    return { app: 'KH Studio', version: VERSION, token, ...store.publicData(), layouts,
+    return { app: 'KH Studio', version: VERSION, capabilities:{remote:true}, token, ...store.publicData(), layouts,
       page: page(device), keys: Object.fromEntries(Object.keys(layouts.B).map(slot => [slot, key(device,slot)])),
       obs: output, lastError, status: engine.status, busy: engine.busy || setupBusy,
       deckConnected: Date.now() - deckSeen < 5000, messages, devices: setup.discovery || null };
   }
+  const remote=new RemoteServer({store,obs,getState:state,action,
+    setPage:async(device,value)=>{await motion.stop('*');pages.set(device,value);},
+    stopOwner:owner=>motion.stop(owner),
+    stopAll:async()=>{++engine.generation;await motion.stopAll();},cameraOnly:()=>engine.cameraOnly(),notify:log});
   async function readBody(req) {
     let data = ''; for await (const chunk of req) { data += chunk; if (data.length > 12 * 1024 * 1024) throw Error('Request too large'); }
     return data ? JSON.parse(data) : {};
@@ -98,6 +103,7 @@ export function createApplication({ store = new ConfigStore(), obs, camera, port
         if (device.startsWith('deck-')) deckSeen = Date.now();
         return json(res,200,await state(device));
       }
+      if(req.method==='GET'&&url.pathname==='/api/remote/info')return json(res,200,remote.info());
       if (req.method === 'GET' && url.pathname === '/api/preview') {
         if (!output.connected || output.collection !== NAMES.collection) throw Error('KH Studio output is not active');
         const sourceName = (await obs.call('GetCurrentProgramScene')).currentProgramSceneName;
@@ -108,6 +114,15 @@ export function createApplication({ store = new ConfigStore(), obs, camera, port
         if (req.headers['x-kh-token'] !== token) return json(res,403,{error:'Reload KH Studio to reconnect'});
         const data = await readBody(req); let result = {};
         switch (url.pathname) {
+          case '/api/remote/config': {
+            if(data.port!==undefined&&remote.server&&Number(data.port)!==remote.port)await remote.close();
+            store.update({...(data.enabled!==undefined?{remoteEnabled:data.enabled}:{}),...(data.port!==undefined?{remotePort:data.port}:{}),...(data.fps!==undefined?{remoteFps:data.fps}:{}),...(data.width!==undefined?{remoteWidth:data.width}:{})});
+            if(store.config.remoteEnabled){try{await remote.start();}catch(error){store.update({remoteEnabled:false});throw error;}}
+            else await remote.close();
+            result=remote.info();break;
+          }
+          case '/api/remote/pairing':result=remote.pairing();break;
+          case '/api/remote/revoke':await remote.revoke(data.id);result=remote.info();break;
           case '/api/action': await action(data); break;
           case '/api/page':
             if (!['A','B'].includes(data.page)) throw Error('Invalid page');
@@ -150,24 +165,25 @@ export function createApplication({ store = new ConfigStore(), obs, camera, port
       if (req.method !== 'GET') return json(res,405,{error:'Method not allowed'});
       let file;
       if (url.pathname === '/') file = join(root,'web/index.html');
-      else if (/^\/(app\.js|style\.css)$/.test(url.pathname)) file = join(root,'web',url.pathname.slice(1));
+      else if (/^\/(app\.js|remote-setup\.js|style\.css)$/.test(url.pathname)) file = join(root,'web',url.pathname.slice(1));
       else if (/^\/icons\/[a-z0-9@-]+\.png$/.test(url.pathname)) file = join(root,url.pathname.slice(1));
       if (!file || !existsSync(file)) return json(res,404,{error:'Not found'});
       res.writeHead(200,{'Content-Type':MIME[extname(file)] || 'application/octet-stream'}); res.end(readFileSync(file));
     } catch(error) { log(error.message); json(res,400,{error:error.message}); }
   });
   let polling;
-  return { server, store, obs, engine, setup, motion, action, state, refresh,
+  return { server, store, obs, engine, setup, motion, remote, action, state, refresh,
     async start() {
       await new Promise((resolve,reject) => { server.once('error',reject); server.listen(port,'127.0.0.1',resolve); });
       if (!store.config.obsPassword) { try { discoverObsCredentials(store); } catch(error) { log(error.message); } }
       refresh(); let refreshing = false;
       polling = setInterval(async () => { if (refreshing) return; refreshing = true; try { await refresh(); } finally { refreshing = false; } }, 2500);
+      if(store.config.remoteEnabled)await remote.start().catch(error=>log('Remote: '+error.message));
       return this;
     },
     async close() {
       clearInterval(polling);
-      try { await motion.stop('*'); }
+      try { await remote.close();await motion.stop('*'); }
       finally { obs.close(); server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); }
     }
   };
@@ -175,7 +191,7 @@ export function createApplication({ store = new ConfigStore(), obs, camera, port
 export async function ensureService(port = Number(process.env.KH_STUDIO_PORT) || 19101) {
   if (!Number.isInteger(port) || port < 1024 || port > 65535) throw Error('Invalid local service port');
   const base = `http://127.0.0.1:${port}`;
-  try { const response = await fetch(`${base}/api/state`); const state = await response.json(); if (state.app === 'KH Studio') return null; throw Error(`Port ${port} is already in use`); }
+  try { const response = await fetch(`${base}/api/state`); const state = await response.json(); if (state.app === 'KH Studio') {if(!state.capabilities?.remote)throw Error('An older KH Studio service is still running. Quit the old desktop/portable controller and restart KH Studio to enable mobile remote control.');return null;} throw Error(`Port ${port} is already in use`); }
   catch(error) { if (!/fetch failed/i.test(error.message)) throw error; }
   const app = createApplication({ port });
   try {

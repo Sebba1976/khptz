@@ -15,3 +15,10 @@ frames/
 icons/app.ico
 *.pfx
 *.p12
+*.jks
+*.keystore
+android/.gradle/
+android/**/build/
+android/local.properties
+android/app/src/main/assets/
+android/app/src/main/res/drawable/app_icon.png

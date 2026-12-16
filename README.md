@@ -18,6 +18,12 @@ Closing the desktop window keeps the controller running in the system tray. Use 
 
 Other release files: the standalone `.streamDeckPlugin`, fallback `.streamDeckProfile`, portable/source ZIP and `SHA256SUMS.txt`. The portable launcher can use Node.js 24 or Stream Deck's bundled Node runtime. The Windows installer needs neither a separate Node installation nor the portable scripts.
 
+## Mobile remote with live view
+
+Download **`KH-Studio-Remote-<version>.apk`** from the same release for Android, or install the HTTPS remote as a browser PWA. It mirrors the Stream Deck console and custom artwork, shows a low-bandwidth camera/Program preview (default **640px at 2 fps**), and pairs with a QR from the desktop's **Remote control** panel. PC and phone must be on the same local network.
+
+The APK pins the PC certificate from the QR. Browser PWA installation needs a one-time trust of the PC's local CA certificate; the desktop panel provides the download and instructions. Lost-client heartbeats expire held movement commands. See [remote installation and operation](docs/REMOTE.md).
+
 ## Automatic releases
 
 Every push or merge to **`main`** automatically:
@@ -27,7 +33,8 @@ Every push or merge to **`main`** automatically:
 3. Validates and packages the Stream Deck plugin.
 4. Builds a Windows desktop installer with the bundled plugin/runtime and a portable ZIP.
 5. Starts the packaged desktop app in an isolated smoke test, verifies its 15-key interface and version, and checks release hashes.
-6. Publishes a numbered [GitHub release](https://github.com/Sebba1976/khptz/releases) with the installer and supporting files.
+6. Builds and release-signs the Android remote APK, checks it with Android Lint and verifies its signature.
+7. Publishes a numbered [GitHub release](https://github.com/Sebba1976/khptz/releases) with the Windows installer, Android APK and supporting files.
 
 Pull requests run the same build checks and retain downloadable workflow artifacts without publishing a release. The workflow can also be run manually from the [Actions page](https://github.com/Sebba1976/khptz/actions/workflows/release.yml). Failed checks prevent publication. Builds are queued rather than cancelled, so each successful update to `main` gets its own release.
 
@@ -47,7 +54,7 @@ npm run smoke:desktop -- --packaged
 node tools/verify-artifacts.mjs
 ```
 
-Development/build prerequisites: Node.js 24, Python 3 and Windows for the desktop installer. The Elgato CLI, Electron and electron-builder are pinned in `package-lock.json`. No global CLI installation is needed. Runtime code has no third-party npm dependencies; Electron and packaging tools are build dependencies.
+Development/build prerequisites: Node.js 24, Python 3 and Windows for the desktop installer. The Elgato CLI, Electron and electron-builder are pinned in `package-lock.json`. TLS identity and QR generation use the pinned `node-forge` and `qrcode-generator` runtime packages, bundled with the desktop and Stream Deck installers. Android builds use JDK 17, the committed Gradle wrapper and Android SDK 36; GitHub Actions provides them.
 
 Use `npm start` for the browser dashboard. Configuration stays outside the repository. Do not commit local settings, camera credentials, frames, build outputs or signing certificates.
 
@@ -57,5 +64,6 @@ Use `npm start` for the browser dashboard. Configuration stays outside the repos
 - [Architecture and integration research](docs/ARCHITECTURE.md)
 - [Original OBS verification and hardware boundaries](docs/VERIFICATION.md)
 - [Release workflow and maintenance](docs/RELEASING.md)
+- [Mobile APK/PWA, pairing and preview](docs/REMOTE.md)
 
 Preset arrival uses a calibrated wait, not confirmed motor-position feedback. Verify the camera's actual Ethernet protocol, positions and travel/focus times before live use. Share appears in Zoom's camera tile; native screen-sharing and computer audio remain Zoom functions. Physical Stream Deck and a remote Zoom participant view require a local hardware trial.

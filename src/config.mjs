@@ -13,7 +13,8 @@ export const DEFAULTS = Object.freeze({
   cameraUsername: '', cameraPassword: '', panSpeed: 8, tiltSpeed: 8, zoomSpeed: 5,
   transitionMode: 'freeze', presetHoldMs: 3000, fadeBlackMs: 250,
   fadeReturnMs: 400, shareFadeMs: 250, usbDevice: '', displayId: '',
-  autoVirtualCam: false, setupComplete: false
+  autoVirtualCam: false, setupComplete: false,
+  remoteEnabled: false, remotePort: 19102, remoteFps: 2, remoteWidth: 640
 });
 const modes = new Set(['noop', 'preset', 'ptz', 'zoom', 'home', 'share', 'black', 'camera', 'layout', 'stop', 'startvirtual']);
 const directions = new Set(['up', 'down', 'left', 'right', 'leftup', 'rightup', 'leftdown', 'rightdown', 'zoomin', 'zoomout']);
@@ -50,14 +51,15 @@ export function validateConfig(patch) {
   const out = {};
   for (const [key, value] of Object.entries(patch)) {
     if (!(key in DEFAULTS)) continue;
-    if (['setupComplete', 'autoVirtualCam'].includes(key)) { out[key] = Boolean(value); continue; }
+    if (['setupComplete', 'autoVirtualCam', 'remoteEnabled'].includes(key)) { out[key] = Boolean(value); continue; }
     if (typeof DEFAULTS[key] === 'number') {
       const n = Number(value);
-      const limits = { panSpeed: [1,20], tiltSpeed: [1,15], zoomSpeed: [0,7], presetHoldMs: [250,60000] }[key] || [50,10000];
+      const limits = { panSpeed: [1,20], tiltSpeed: [1,15], zoomSpeed: [0,7], presetHoldMs: [250,60000], remotePort:[1024,65534], remoteFps:[0.5,5], remoteWidth:[320,1280] }[key] || [50,10000];
       if (!Number.isFinite(n) || n < limits[0] || n > limits[1]) throw Error(`${key} must be ${limits[0]}–${limits[1]}`);
       out[key] = n;
     } else out[key] = String(value).slice(0, 2048);
   }
+  if (out.remotePort !== undefined && (!Number.isInteger(out.remotePort) || out.remotePort === 19101 || out.remotePort === 19100)) throw Error('Choose an unused integer remote port (default 19102)');
   if (out.obsUrl) {
     const url = new URL(out.obsUrl);
     if (!['ws:', 'wss:'].includes(url.protocol) || !['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)) throw Error('OBS must run on this PC (localhost WebSocket)');
