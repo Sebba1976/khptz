@@ -36,7 +36,13 @@ writeFileSync(join(store.directory,'ci-operator-result.json'),JSON.stringify({us
 Set-Content -LiteralPath $proof -Value $script.Replace('__MODULE__',$moduleRoot) -Encoding utf8
 $wrapperBody=@'
 $ErrorActionPreference='Stop'
-$env:APPDATA=[Environment]::GetFolderPath('ApplicationData')
+# This new headless account has not run Explorer to create its shell folders.
+$sid=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+$profile=(Get-ItemProperty -LiteralPath ('HKLM:\Software\Microsoft\Windows NT\CurrentVersion\ProfileList\'+$sid)).ProfileImagePath
+$env:USERPROFILE=[Environment]::ExpandEnvironmentVariables($profile)
+$env:APPDATA=Join-Path $env:USERPROFILE 'AppData\Roaming'
+$env:LOCALAPPDATA=Join-Path $env:USERPROFILE 'AppData\Local'
+New-Item -ItemType Directory -Path $env:APPDATA,$env:LOCALAPPDATA -Force | Out-Null
 $env:ProgramData=[Environment]::GetFolderPath('CommonApplicationData')
 $env:ELECTRON_RUN_AS_NODE='1'
 $child=Start-Process -FilePath '__EXE__' -ArgumentList '"__SCRIPT__"' -WindowStyle Hidden -Wait -PassThru -RedirectStandardOutput (Join-Path $env:ProgramData 'KH Studio\data\ci-operator.log') -RedirectStandardError (Join-Path $env:ProgramData 'KH Studio\data\ci-operator-error.log')
