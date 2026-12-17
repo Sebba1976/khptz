@@ -13,7 +13,13 @@
   ${If} $R0 != 0
     Abort "KH Studio could not secure the machine configuration folder."
   ${EndIf}
-  ExecWait '"$SYSDIR\icacls.exe" "$APPDATA\KH Studio\data" /inheritance:r /grant:r "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-544:(OI)(CI)F" "*S-1-5-32-545:(OI)(CI)M" /T /C' $R0
+  ; Reset child ACLs, then apply inheritable permissions to the folder only.
+  ; Applying /inheritance:r recursively would remove permissions from files.
+  ExecWait '"$SYSDIR\icacls.exe" "$APPDATA\KH Studio\data" /reset /T /C' $R0
+  ${If} $R0 != 0
+    Abort "KH Studio could not prepare shared settings permissions."
+  ${EndIf}
+  ExecWait '"$SYSDIR\icacls.exe" "$APPDATA\KH Studio\data" /inheritance:r /grant:r "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-544:(OI)(CI)F" "*S-1-5-32-545:(OI)(CI)M"' $R0
   ${If} $R0 != 0
     Abort "KH Studio could not enable shared settings for standard users."
   ${EndIf}
