@@ -1,5 +1,5 @@
 import { app, BrowserWindow, Menu, Tray, nativeImage, shell, dialog } from 'electron';
-import { existsSync, writeFileSync } from 'node:fs';
+import { existsSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { ensureService } from '../src/app.mjs';
 import { VERSION } from '../src/version.mjs';
@@ -7,10 +7,11 @@ import { VERSION } from '../src/version.mjs';
 const port = Number(process.env.KH_STUDIO_PORT) || 19101;
 const dashboard = `http://127.0.0.1:${port}`;
 const smoke = process.argv.includes('--smoke-test');
+const background = process.argv.includes('--background');
 let window, tray, service, quitting = false, stopped = false;
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
-  app.on('second-instance', () => showWindow());
+  app.on('second-instance', (_event,argv) => {if(!argv.includes('--background'))showWindow();});
   app.on('activate', () => showWindow());
   app.on('window-all-closed', () => { /* Tray keeps the Stream Deck service available. */ });
   app.on('before-quit', event => {
@@ -47,11 +48,12 @@ else {
     window.webContents.on('will-navigate',(event,url) => { if (new URL(url).origin !== dashboard) event.preventDefault(); });
     window.webContents.session.setPermissionRequestHandler((_contents,_permission,callback) => callback(false));
     window.on('close',event => { if (!quitting && !smoke) {event.preventDefault();window.hide();} });
-    if (!smoke) {
+    if (!smoke || background) {
       tray = new Tray(nativeImage.createFromPath(file('icons','plugin.png')).resize({width:24,height:24}));
       tray.setToolTip(`KH Studio ${VERSION}`);
       tray.setContextMenu(Menu.buildFromTemplate([{label:'Open KH Studio',click:showWindow},{label:'Install Stream Deck plugin',click:installPlugin},{type:'separator'},{label:'Quit',click:()=>app.quit()}]));
       tray.on('double-click',showWindow);
+      tray.on('click',showWindow);
     }
     await window.loadURL(dashboard);
     if (smoke) {
@@ -61,14 +63,16 @@ else {
         if(result.keys===15&&result.previewWidth&&result.previewVisible)break;
         await new Promise(resolve=>setTimeout(resolve,100));
       }
-      const state=await(await fetch(dashboard+'/api/state')).json();Object.assign(result,{app:state.app,version:state.version});
+      const state=await(await fetch(dashboard+'/api/state')).json();Object.assign(result,{app:state.app,version:state.version,background,windowVisible:window.isVisible(),trayCreated:Boolean(tray)});
       if (result.keys !== 15 || result.app !== 'KH Studio' || result.version !== VERSION || !result.previewVisible || !result.previewWidth || !result.previewStatus.includes('Fixture Program')) throw Error('Desktop rendering failed: '+JSON.stringify(result));
+      if(background&&(result.windowVisible||!result.trayCreated))throw Error('Startup must keep KH Studio in the notification area');
       if (process.env.KH_SMOKE_RESULT) writeFileSync(process.env.KH_SMOKE_RESULT,JSON.stringify({...result,electron:process.versions.electron,node:process.versions.node}));
       app.quit();
-    } else window.show();
+    } else if(!background) window.show();
   } catch(error) {
     console.error(error);
-    if (!smoke) dialog.showErrorBox('KH Studio could not start', error.message);
+    if (!smoke && !background) dialog.showErrorBox('KH Studio could not start', error.message);
+    if(background){const directory=join(app.getPath('appData'),'KH Studio');mkdirSync(directory,{recursive:true});writeFileSync(join(directory,'startup-error.log'),`${new Date().toISOString()} ${error.message}\n`);}
     process.exitCode = 1; app.quit();
   }
   });

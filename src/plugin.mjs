@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PROFILE_NAMES } from './streamdeck-info.mjs';
+import { checkServiceOwner } from './service-owner.mjs';
 
 const root=join(dirname(fileURLToPath(import.meta.url)),'..');
 const args=Object.fromEntries(process.argv.slice(2).flatMap((v,i,a)=>v.startsWith('-')&&a[i+1]?[[v,a[i+1]]]:[]));
@@ -22,6 +23,7 @@ async function getState(device,layout){
     await starting;response=await fetch(`${BASE}/api/state?device=${encodeURIComponent(device)}${layout?'&layout='+layout:''}`);
   }
   if(!response.ok)throw Error('KH Studio is unavailable');const state=await response.json();
+  checkServiceOwner(state);
   if(state.serviceProtocol!==2)throw Error('Quit the older KH Studio background controller and open the updated app.');
   return state;
 }

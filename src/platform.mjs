@@ -4,7 +4,7 @@ import { randomBytes } from 'node:crypto';
 import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
-import { NAMES } from './config.mjs';
+import { enableObsTray, obsLaunch } from './obs-launch.mjs';
 const run = promisify(execFile);
 const obsRoot = () => join(process.env.APPDATA || '', 'obs-studio');
 const wsFile = () => join(obsRoot(), 'plugin_config', 'obs-websocket', 'config.json');
@@ -46,12 +46,12 @@ export async function prepareObs(store) {
   }
   discoverObsCredentials(store);
   if (!running) {
-    // OBS is an interactive app: show recovery or first-run dialogs rather than hiding them.
-    const args = store.config.setupComplete ? ['--collection', NAMES.collection] : [];
-    const child = spawn(exe, args, { cwd: dirname(exe), detached: true, windowsHide: false, stdio: 'ignore' });
+    enableObsTray(obsRoot());
+    const {args,options}=obsLaunch(exe,store.config);
+    const child = spawn(exe, args, options);
     child.unref();
   }
-  return { message: running ? 'OBS is running. Discover devices next.' : 'OBS launched. Allow a few seconds, then discover devices.' };
+  return { message: running ? 'OBS is running. Discover devices next.' : 'OBS launched in the Windows notification area. Allow a few seconds, then discover devices.' };
 }
 export function openDashboard() {
   if (process.platform !== 'win32') return;

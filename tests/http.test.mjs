@@ -37,7 +37,7 @@ test('Program preview follows fresh OBS output outside the managed collection an
 
 test('updated clients reject an older background service instead of silently reusing it',async t=>{
   let protocol;
-  const server=createServer((_req,res)=>{res.setHeader('Content-Type','application/json');res.end(JSON.stringify({app:'KH Studio',serviceProtocol:protocol,capabilities:protocol===2?{remotePin:1}:{}}));});
+  const server=createServer((_req,res)=>{res.setHeader('Content-Type','application/json');res.end(JSON.stringify({app:'KH Studio',serviceProtocol:protocol,capabilities:protocol===2?{remotePin:1,backgroundStartup:1}:{}}));});
   await new Promise(resolve=>server.listen(19113,'127.0.0.1',resolve));t.after(()=>new Promise(resolve=>server.close(resolve)));
   await assert.rejects(()=>ensureService(19113),/older KH Studio background service/);
   protocol=2;assert.equal(await ensureService(19113),null);
