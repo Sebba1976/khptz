@@ -14,6 +14,9 @@ import { VERSION } from './version.mjs';
 import { RemoteServer } from './remote.mjs';
 import { installedDeckPlugins } from './streamdeck-info.mjs';
 import { serviceOwnerId, checkServiceOwner } from './service-owner.mjs';
+import { installedMachine, captureObsTemplate } from './machine-settings.mjs';
+import { stopLegacyController } from './user-integration.mjs';
+import { spawn } from 'node:child_process';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const layouts = JSON.parse(readFileSync(join(root, 'src/layouts.json'), 'utf8'));
@@ -75,12 +78,13 @@ export function createApplication({ store = new ConfigStore(), obs, camera, port
       const [current, virtual, collection] = await Promise.all([obs.call('GetCurrentProgramScene'), obs.call('GetVirtualCamStatus'), obs.call('GetSceneCollectionList')]);
       output = { connected: true, scene: current.currentProgramSceneName, virtualCamera: virtual.outputActive, collection: collection.currentSceneCollectionName };
       lastError = '';
+      if(store.machineObsReady&&output.collection===NAMES.collection)try{captureObsTemplate(store.directory,join(process.env.APPDATA||'','obs-studio'));}catch(error){log('Shared OBS settings: '+error.message);}
       if (store.config.setupComplete && store.config.autoVirtualCam && output.collection === NAMES.collection && !virtual.outputActive && !setupBusy) await engine.ensureVirtualCamera();
     } catch (error) { output = { connected: false }; lastError = error.message; }
   }
   async function state(device = 'dashboard', selectedPage) {
     const currentPage=['A','B'].includes(selectedPage)?selectedPage:page(device);
-    return { app: 'KH Studio', version: VERSION, ownerId:serviceOwnerId(), serviceProtocol:2, capabilities:{remote:true,streamDeckProfiles:2,programPreview:2,remotePin:1,remoteDiscovery:1,backgroundStartup:1}, token, ...store.publicData(), layouts,
+    return { app: 'KH Studio', version: VERSION, ownerId:serviceOwnerId(), backend:process.versions.electron?'desktop':'helper', pid:process.pid, serviceProtocol:2, capabilities:{remote:true,streamDeckProfiles:2,programPreview:2,remotePin:1,remoteDiscovery:1,backgroundStartup:1,sharedSettings:store.directory===installedMachine()?.data?1:0}, token, ...store.publicData(), layouts,
       page: currentPage, keys: Object.fromEntries(Object.keys(layouts.B).map(slot => [slot, key(device,slot,currentPage)])),
       obs: output, lastError, status: engine.status, busy: engine.busy || setupBusy,
       deckConnected: Date.now() - deckSeen < 5000, streamDeck:installedDeckPlugins(), messages, devices: setup.discovery || null };
@@ -149,7 +153,7 @@ export function createApplication({ store = new ConfigStore(), obs, camera, port
           case '/api/discover': case '/api/setup': {
             if (engine.busy || setupBusy || motion.active.size) throw Error('Wait until controls are idle before running setup');
             setupBusy = true;
-            try { result = url.pathname === '/api/setup' ? await setup.apply(data) : await setup.discover(); }
+            try { result = url.pathname === '/api/setup' ? await setup.apply(data) : await setup.discover();if(url.pathname==='/api/setup'&&installedMachine())store.machineObsReady=true; }
             finally { setupBusy = false; await refresh(); }
             break;
           }
@@ -193,21 +197,34 @@ export function createApplication({ store = new ConfigStore(), obs, camera, port
     }
   };
 }
-export async function ensureService(port = Number(process.env.KH_STUDIO_PORT) || 19101) {
+export async function ensureService(port = Number(process.env.KH_STUDIO_PORT) || 19101,{upgrade=false,client=false}={}) {
   if (!Number.isInteger(port) || port < 1024 || port > 65535) throw Error('Invalid local service port');
-  const base = `http://127.0.0.1:${port}`;
-  try { const response = await fetch(`${base}/api/state`); const state = await response.json(); if (state.app === 'KH Studio') {checkServiceOwner(state);if(state.serviceProtocol!==2||state.capabilities?.remotePin!==1||state.capabilities?.backgroundStartup!==1)throw Error('An older KH Studio background service is still running. Quit the old desktop/portable controller and restart KH Studio to load the updated controller and tray startup.');return null;} throw Error(`Port ${port} is already in use`); }
-  catch(error) { if (!/fetch failed/i.test(error.message)) throw error; }
+  const base = `http://127.0.0.1:${port}`,machine=installedMachine();
+  const read=async()=>{const response=await fetch(`${base}/api/state`,{signal:AbortSignal.timeout(3500)});if(!response.ok)throw Error(`Port ${port} is already in use`);return response.json();};
+  let existing;try{existing=await read();}catch(error){if(!/fetch failed/i.test(error.message))throw error;}
+  if(existing){
+    if(existing.app!=='KH Studio')throw Error(`Port ${port} is already in use`);
+    checkServiceOwner(existing);
+    if(upgrade&&machine&&(!existing.capabilities?.sharedSettings||existing.backend!=='desktop')){
+      await stopLegacyController(port);
+      for(let i=0;i<30;i++){try{await read();await new Promise(r=>setTimeout(r,100));}catch{existing=null;break;}}
+    }
+    // Protocol compatibility, not a desktop startup feature, determines reuse.
+    if(existing){if(existing.serviceProtocol===2)return null;throw Error('Close the older KH Studio controller once to finish updating.');}
+  }
+  if(client&&machine){
+    const executable=join(machine.installDirectory,'KH Studio.exe');
+    const child=spawn(executable,['--background'],{detached:true,windowsHide:true,stdio:'ignore'});child.on('error',()=>{});child.unref();
+    for(let i=0;i<60;i++){await new Promise(r=>setTimeout(r,250));try{const state=await read();checkServiceOwner(state);if(state.app==='KH Studio'&&state.serviceProtocol===2)return null;}catch{}}
+    throw Error('KH Studio is starting. Open it from the Start menu if it does not connect.');
+  }
   const app = createApplication({ port });
   try {
     await app.start();
-    if (process.platform === 'win32') {
-      try { await prepareObs(app.store); } catch(error) { app.engine.report(error.message); }
-    }
+    if (process.platform === 'win32') {try { await prepareObs(app.store); } catch(error) { app.engine.report(error.message); }}
     return app;
-  }
-  catch(error) {
-    if (error.code === 'EADDRINUSE') { const state = await (await fetch(`${base}/api/state`)).json(); checkServiceOwner(state);if (state.app === 'KH Studio' && state.serviceProtocol===2 && state.capabilities?.remotePin===1 && state.capabilities?.backgroundStartup===1) return null; }
+  }catch(error){
+    if(error.code==='EADDRINUSE'){const state=await read();checkServiceOwner(state);if(state.app==='KH Studio'&&state.serviceProtocol===2)return null;}
     throw error;
   }
 }

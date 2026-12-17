@@ -5,6 +5,7 @@ import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { enableObsTray, obsLaunch } from './obs-launch.mjs';
+import { installedMachine, provisionObs, iniValue } from './machine-settings.mjs';
 const run = promisify(execFile);
 const obsRoot = () => join(process.env.APPDATA || '', 'obs-studio');
 const wsFile = () => join(obsRoot(), 'plugin_config', 'obs-websocket', 'config.json');
@@ -43,6 +44,10 @@ export async function prepareObs(store) {
     cfg = { ...cfg, server_enabled: true, server_port: cfg.server_port || 4455, auth_required: true,
       server_password: cfg.server_password || randomBytes(24).toString('base64url'), first_load: false };
     writeFileSync(file, JSON.stringify(cfg, null, 2), { mode: 0o600 });
+  }
+  if(installedMachine()){
+    if(!running){provisionObs(store.directory,obsRoot());store.machineObsReady=true;}
+    else store.machineObsReady=existsSync(join(obsRoot(),'kh-studio-template.json'));
   }
   discoverObsCredentials(store);
   if (!running) {

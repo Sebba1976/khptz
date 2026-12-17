@@ -3,6 +3,20 @@
 !macro customInstall
   ; The installer is elevated; the app starts as the signed-in user, without UAC.
   SetRegView 64
+  SetShellVarContext all
+  ; Migration happens in the installing admin profile before other users log in.
+  ExecWait '"$INSTDIR\${APP_EXECUTABLE_FILENAME}" --machine-init' $R0
+  ${If} $R0 != 0
+    Abort "KH Studio could not migrate the shared machine settings. Existing settings were preserved."
+  ${EndIf}
+  ExecWait '"$SYSDIR\icacls.exe" "$APPDATA\KH Studio" /inheritance:r /grant:r "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-544:(OI)(CI)F" "*S-1-5-32-545:(OI)(CI)RX"' $R0
+  ${If} $R0 != 0
+    Abort "KH Studio could not secure the machine configuration folder."
+  ${EndIf}
+  ExecWait '"$SYSDIR\icacls.exe" "$APPDATA\KH Studio\data" /inheritance:r /grant:r "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-544:(OI)(CI)F" "*S-1-5-32-545:(OI)(CI)M" /T /C' $R0
+  ${If} $R0 != 0
+    Abort "KH Studio could not enable shared settings for standard users."
+  ${EndIf}
   WriteRegStr HKLM "${KH_STARTUP_KEY}" "KH Studio" '"$INSTDIR\${APP_EXECUTABLE_FILENAME}" --background'
 !macroend
 

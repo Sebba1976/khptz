@@ -12,7 +12,7 @@ USB camera video, PTZOptics-style Ethernet control, automated OBS setup, and cus
 4. Use **Setup & connections** to enter the camera's Ethernet address, choose its USB capture feed and display, and build the OBS collection.
 5. Start Virtual Camera and choose **OBS Virtual Camera** in Zoom's video settings once. Audio stays in Zoom.
 
-Install [OBS Studio](https://obsproject.com/) and [Elgato Stream Deck](https://www.elgato.com/downloads) separately. Stream Deck 7.1+ is required for the plugin. Desktop installers are for Windows x64 and are currently unsigned. The installer preserves local settings and custom button images in `%APPDATA%/KH Studio`; uninstalling also leaves that data intact.
+Install [OBS Studio](https://obsproject.com/) and [Elgato Stream Deck](https://www.elgato.com/downloads) separately for all users. Stream Deck 7.1+ is required for the plugin. Desktop installers are for Windows x64 and are currently unsigned. The installer migrates the admin's existing setup into `%ProgramData%/KH Studio/data`, shares app settings/artwork/PINs across accounts, and provisions the managed OBS setup and KH Stream Deck layouts for each user. Original files and shared settings survive uninstall. See [upgrade and account-sharing details](docs/STARTUP.md).
 
 Closing the desktop window keeps the controller running in the system tray. Use the tray or **KH Studio → Quit** to exit. The desktop app and plugin reuse one local service. Stop PTZ movement before installing an update.
 

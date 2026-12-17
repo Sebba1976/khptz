@@ -16,6 +16,8 @@ $studioSentinel = Join-Path $studioSentinelDirectory 'install-test-preserve.txt'
 if (Test-Path -LiteralPath $studioInstallDirectory) { throw 'Refusing to replace a pre-existing installation in this test.' }
 New-Item -ItemType Directory -Path $studioSentinelDirectory -Force | Out-Null
 Set-Content -LiteralPath $studioSentinel -Value 'Keep per-user settings across uninstall.'
+& node (Join-Path $PSScriptRoot 'seed-upgrade-fixture.mjs')
+if($LASTEXITCODE -ne 0){throw 'Could not seed the legacy admin setup'}
 try {
     $studioSetup = Start-Process -FilePath $studioInstaller -ArgumentList '/S' -WindowStyle Hidden -Wait -PassThru
     if ($studioSetup.ExitCode -notin @(0,3010)) { throw "Installer exit code $($studioSetup.ExitCode)" }
@@ -26,6 +28,9 @@ try {
     $env:KH_INSTALLED_EXE = $studioExecutable
     & node (Join-Path $PSScriptRoot 'smoke-desktop.mjs') --installed --background
     if ($LASTEXITCODE -ne 0) { throw 'Installed background/tray smoke test failed.' }
+    & node (Join-Path $PSScriptRoot 'verify-upgrade.mjs')
+    if($LASTEXITCODE -ne 0){throw 'Running legacy-helper upgrade test failed'}
+    & (Join-Path $PSScriptRoot 'verify-shared-user.ps1') -InstalledExe $studioExecutable
     Write-Host 'PASS elevated all-users installation, machine startup registration and installed background/tray launch'
 } finally {
     # Verify the resolved uninstaller target is exactly the expected Program Files app.

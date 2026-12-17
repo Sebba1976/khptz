@@ -35,10 +35,10 @@ test('Program preview follows fresh OBS output outside the managed collection an
   obs.current='';const failure=await fetch('http://127.0.0.1:19112/api/preview');assert.equal(failure.status,400);assert.match((await failure.json()).error,/no active Program/);
 });
 
-test('updated clients reject an older background service instead of silently reusing it',async t=>{
+test('startup rejects incompatible protocols but accepts v0.1.7 without the v0.1.8 startup flag',async t=>{
   let protocol;
-  const server=createServer((_req,res)=>{res.setHeader('Content-Type','application/json');res.end(JSON.stringify({app:'KH Studio',serviceProtocol:protocol,capabilities:protocol===2?{remotePin:1,backgroundStartup:1}:{}}));});
+  const server=createServer((_req,res)=>{res.setHeader('Content-Type','application/json');res.end(JSON.stringify({app:'KH Studio',version:'0.1.7',serviceProtocol:protocol,capabilities:protocol===2?{remotePin:1}:{}}));});
   await new Promise(resolve=>server.listen(19113,'127.0.0.1',resolve));t.after(()=>new Promise(resolve=>server.close(resolve)));
-  await assert.rejects(()=>ensureService(19113),/older KH Studio background service/);
+  await assert.rejects(()=>ensureService(19113),/older KH Studio controller/);
   protocol=2;assert.equal(await ensureService(19113),null);
 });

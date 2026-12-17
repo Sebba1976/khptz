@@ -53,8 +53,10 @@
       "remote/**",
       "icons/**",
       "tools/displays.ps1",
+      "tools/user-integration.ps1",
       "package.json",
       "release/org.thirlmere.khstudio.streamDeckPlugin",
+      "release/org.thirlmere.khstudio.sdPlugin/**",
       "release/KH Studio - Presets.streamDeckProfile",
       "release/KH Studio - PTZ.streamDeckProfile",
       "!node_modules/.cache/**"

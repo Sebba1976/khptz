@@ -1,15 +1,19 @@
 import { app, BrowserWindow, Menu, Tray, nativeImage, shell, dialog } from 'electron';
 import { existsSync, writeFileSync, mkdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, dirname } from 'node:path';
 import { ensureService } from '../src/app.mjs';
 import { VERSION } from '../src/version.mjs';
+import { initializeMachine, machineRoot, installedMachine, settingsDirectory } from '../src/machine-settings.mjs';
+import { prepareUserIntegration } from '../src/user-integration.mjs';
 
 const port = Number(process.env.KH_STUDIO_PORT) || 19101;
 const dashboard = `http://127.0.0.1:${port}`;
 const smoke = process.argv.includes('--smoke-test');
 const background = process.argv.includes('--background');
 let window, tray, service, quitting = false, stopped = false;
-if (!app.requestSingleInstanceLock()) app.quit();
+if(process.argv.includes('--machine-init')){
+  try{initializeMachine({root:machineRoot(),installDirectory:dirname(process.execPath),resourcesDirectory:app.getAppPath()});app.exit(0);}catch(error){console.error(error);app.exit(1);}
+}else if (!app.requestSingleInstanceLock()) app.quit();
 else {
   app.on('second-instance', (_event,argv) => {if(!argv.includes('--background'))showWindow();});
   app.on('activate', () => showWindow());
@@ -26,7 +30,9 @@ else {
   // Do not block Electron's main-module completion on its own ready event.
   app.whenReady().then(async () => {
   try {
-    service = await ensureService(port);
+    service = await ensureService(port,{upgrade:!smoke});
+    const machine=installedMachine();
+    if(machine&&!smoke){await prepareUserIntegration(machine.resourcesDirectory);service ||= await ensureService(port,{upgrade:!smoke});}
     const file = (...parts) => join(app.getAppPath(), ...parts);
     async function installPlugin() {
       const path = file('release','org.thirlmere.khstudio.streamDeckPlugin');
@@ -34,7 +40,7 @@ else {
       const error = await shell.openPath(path); if (error) dialog.showErrorBox('Stream Deck',error);
     }
     Menu.setApplicationMenu(Menu.buildFromTemplate([
-      { label:'KH Studio',submenu:[{label:'Show controller',click:showWindow},{label:'Open settings folder',click:()=>shell.openPath(service?.store.directory || join(app.getPath('appData'),'KH Studio'))},{type:'separator'},{label:'Quit KH Studio',click:()=>app.quit()}]},
+      { label:'KH Studio',submenu:[{label:'Show controller',click:showWindow},{label:'Open settings folder',click:()=>shell.openPath(service?.store.directory || settingsDirectory())},{type:'separator'},{label:'Quit KH Studio',click:()=>app.quit()}]},
       { label:'Stream Deck',submenu:[{label:'Install / update plugin',click:installPlugin},...['Presets','PTZ'].map(name=>({label:`Import ${name} profile`,click:()=>shell.openPath(file('release',`KH Studio - ${name}.streamDeckProfile`))}))]},
       { label:'View',submenu:[{role:'reload'},{role:'resetZoom'},{role:'zoomIn'},{role:'zoomOut'},{role:'togglefullscreen'}]},
       { label:'Help',submenu:[{label:'Download releases',click:()=>shell.openExternal('https://github.com/Sebba1976/khptz/releases')},{label:'Setup guide',click:()=>shell.openExternal('https://github.com/Sebba1976/khptz/blob/main/docs/SETUP.md')},{label:`Version ${VERSION}`,enabled:false}]}

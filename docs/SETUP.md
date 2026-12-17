@@ -4,7 +4,7 @@ A Windows companion and installable Stream Deck plugin for one USB camera, PTZOp
 
 Download the Windows installer from [GitHub Releases](https://github.com/Sebba1976/khptz/releases/latest) and open KH Studio from the Start menu. It includes the desktop runtime and Stream Deck package. The earlier local source packages are preserved separately; this repository is the current source of truth. A versioned portable/source ZIP is also included in each release.
 
-The installer requires administrator approval once, installs for all users, and starts KH Studio in the notification area at each user's sign-in. OBS launches there too. Click KH Studio's tray icon to open the dashboard. Settings and first-time camera/OBS setup remain per account. See [Windows startup](STARTUP.md) for installation, startup and uninstall behavior.
+The installer requires administrator approval once, installs for all users, and starts KH Studio in the notification area at each user's sign-in. OBS launches there too. Click KH Studio's tray icon to open the dashboard. Configure the camera once: the shared machine settings, managed OBS setup and KH Stream Deck layouts are carried into the general user account automatically. See [Windows startup and migration](STARTUP.md).
 
 ## Start here
 

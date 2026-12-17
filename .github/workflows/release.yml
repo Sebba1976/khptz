@@ -52,7 +52,7 @@ jobs:
         run: npm run smoke:desktop -- --packaged
       - name: Verify release files and checksums
         run: node tools/verify-artifacts.mjs
-      - name: Verify all-users installation, tray startup and uninstall cleanup
+      - name: Verify legacy upgrade, real standard-user sharing and uninstall cleanup
         run: ./tools/verify-install.ps1
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
@@ -155,7 +155,9 @@ jobs:
         shell: bash
         run: |
           cat > release-notes.md <<'NOTES'
-          Download **KH-Studio-*-Setup.exe** for the Windows desktop installer. Install once with administrator approval for all Windows users. KH Studio starts in the notification area at every sign-in, and OBS launches minimized there too. Click the KH Studio tray icon to open the controller. Settings and initial camera/OBS setup remain per Windows account. The installer includes the runtime and Stream Deck plugin.
+          Download **KH-Studio-*-Setup.exe** for the Windows desktop installer. This update fixes the v0.1.8 startup error caused by rejecting a compatible v0.1.7 controller. Install using the administrator account that holds your working setup. The installer preserves and migrates its settings into ProgramData, then shares camera settings, custom buttons and the remote PIN across accounts. The managed OBS setup and both KH Stream Deck layouts are provisioned for each user automatically; Stream Deck may restart once when its KH plugin is updated. Personal OBS collections and unrelated Stream Deck profiles are preserved.
+
+          Install once with administrator approval for all Windows users. KH Studio and OBS start in the notification area at sign-in. Use one operator session at a time, signing out before changing accounts. The installer includes the runtime and Stream Deck plugin.
 
           In KH Studio, use **Stream Deck → Install / update plugin** and select **KH Studio - Presets**. Switch opens the separate **KH Studio - PTZ** profile. Quit any older portable/background controller before opening this update. Replace legacy KH Camera / OBS or KH Studio 15-key profiles with these two profiles; app edits update their matching labels and images automatically.
 

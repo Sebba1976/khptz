@@ -19,7 +19,7 @@ async function getState(device,layout){
   let response;
   try{response=await fetch(`${BASE}/api/state?device=${encodeURIComponent(device)}${layout?'&layout='+layout:''}`,{signal:AbortSignal.timeout(3500)});}
   catch{
-    if(!starting)starting=ensureService().then(app=>{if(app)ownedService=app;}).finally(()=>starting=null);
+    if(!starting)starting=ensureService(undefined,{client:true}).then(app=>{if(app)ownedService=app;}).finally(()=>starting=null);
     await starting;response=await fetch(`${BASE}/api/state?device=${encodeURIComponent(device)}${layout?'&layout='+layout:''}`);
   }
   if(!response.ok)throw Error('KH Studio is unavailable');const state=await response.json();

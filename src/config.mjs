@@ -2,6 +2,7 @@ import { mkdirSync, readFileSync, writeFileSync, renameSync, existsSync } from '
 import { join } from 'node:path';
 import { homedir } from 'node:os';
 import { EventEmitter } from 'node:events';
+import { settingsDirectory } from './machine-settings.mjs';
 
 export const NAMES = Object.freeze({
   collection: 'KH Studio v1', camera: 'KH Studio - Camera', share: 'KH Studio - Share',
@@ -73,7 +74,7 @@ export function validateConfig(patch) {
   return out;
 }
 export class ConfigStore extends EventEmitter {
-  constructor(directory = process.env.KH_STUDIO_DATA || join(process.env.APPDATA || homedir(), 'KH Studio')) {
+  constructor(directory = settingsDirectory()) {
     super(); this.directory = directory; mkdirSync(directory, { recursive: true });
     this.file = join(directory, 'settings.json');
     this.data = { version: 1, config: { ...DEFAULTS }, buttons: {} };
