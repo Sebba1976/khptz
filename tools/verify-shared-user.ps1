@@ -39,8 +39,8 @@ $ErrorActionPreference='Stop'
 $env:APPDATA=[Environment]::GetFolderPath('ApplicationData')
 $env:ProgramData=[Environment]::GetFolderPath('CommonApplicationData')
 $env:ELECTRON_RUN_AS_NODE='1'
-& '__EXE__' '__SCRIPT__' *> (Join-Path $env:ProgramData 'KH Studio\data\ci-operator.log')
-exit $LASTEXITCODE
+$child=Start-Process -FilePath '__EXE__' -ArgumentList '"__SCRIPT__"' -WindowStyle Hidden -Wait -PassThru -RedirectStandardOutput (Join-Path $env:ProgramData 'KH Studio\data\ci-operator.log') -RedirectStandardError (Join-Path $env:ProgramData 'KH Studio\data\ci-operator-error.log')
+exit $child.ExitCode
 '@
 Set-Content -LiteralPath $wrapper -Value $wrapperBody.Replace('__EXE__',$InstalledExe).Replace('__SCRIPT__',$proof) -Encoding utf8
 try{
@@ -48,7 +48,7 @@ try{
   if(-not (Get-LocalGroupMember -SID 'S-1-5-32-545' | Where-Object Name -like "*\$username")){Add-LocalGroupMember -SID 'S-1-5-32-545' -Member $username}
   Start-Service seclogon
   $process=Start-Process -FilePath "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -ArgumentList @('-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',('"'+$wrapper+'"')) -Credential $credential -LoadUserProfile -WindowStyle Hidden -Wait -PassThru
-  if($process.ExitCode -ne 0){Get-Content -LiteralPath (Join-Path $shared 'ci-operator.log') -Tail 30 -ErrorAction SilentlyContinue;throw "Standard-user migration test failed with exit code $($process.ExitCode)"}
+  if($process.ExitCode -ne 0 -or -not (Test-Path -LiteralPath (Join-Path $shared 'ci-operator-result.json'))){Get-Content -LiteralPath (Join-Path $shared 'ci-operator.log') -Tail 30 -ErrorAction SilentlyContinue;Get-Content -LiteralPath (Join-Path $shared 'ci-operator-error.log') -Tail 30 -ErrorAction SilentlyContinue;throw "Standard-user migration proof failed with exit code $($process.ExitCode)"}
   $result=Get-Content -LiteralPath (Join-Path $shared 'ci-operator-result.json') -Raw | ConvertFrom-Json
   if($result.user -ne $username -or -not $result.shared -or -not $result.obs -or -not $result.streamDeck){throw 'Missing standard-user migration proof'}
   $settings=Get-Content -LiteralPath (Join-Path $shared 'settings.json') -Raw | ConvertFrom-Json
