@@ -42,7 +42,7 @@ Import the matching ZIP type and select the replacement confirmation. Validation
 
 After full restore, unlock with the backup's PIN, close OBS, then use **Prepare / launch OBS** to apply the saved profile. Camera operations pause while OBS restore is pending. The app does not interrupt recording/streaming automatically. Device identifiers may differ on another PC; rerun setup to choose them.
 
-Hardware preset positions stay inside the camera: this documented CGI interface does not supply a full camera-memory export. Preset assignments are included; backups are not camera firmware/configuration dumps.
+Hardware preset positions and live image/focus/exposure values stay inside the camera: this interface does not supply a complete camera-memory export. Program connections, speeds, timings and preset assignments are included; backups are not camera firmware/configuration dumps.
 
 ## Automatic Virtual Camera
 

@@ -26,6 +26,8 @@ Candidate **0.1.15**, source commit `6798a98`, passed [GitHub run 50282273813](h
 
 Remaining: intended PTZ camera authentication/settings/readback/preset save; physical Stream Deck buttons/icons/profile operation; recovery through the user's configured email provider; Zoom participant view. SMTP credentials and an intended reachable camera are unavailable. Do not describe simulations as these live checks.
 
+Use [ACCEPTANCE.md](ACCEPTANCE.md) to complete those checks on the intended equipment. The candidate APK certificate was compared with stable 0.1.13 and matches, preserving Android's normal update path. Application code remains at the successfully built commit above; subsequent commits update verification notes and a non-functional test assertion only.
+
 ### Migration and rollback
 
 Settings schema 2 enables automatic Virtual Camera once while preserving later opt-outs. Admin PIN initially 0000, stored as salted scrypt verifier and shared across installed Windows profiles. Full restore can change the Admin PIN and requires OBS restart. Rollback to the prior code removes the Admin gate; preserve shared data and backup archives.
