@@ -12,7 +12,7 @@ Changes and rationale are in CHANGELOG.md; operation, migration and limitations 
 - Real Nodemailer transport sends reset mail to a local verified-TLS SMTP fixture and rejects its certificate without the fixture CA. This is not delivery through the user's provider.
 - `npm run smoke:admin`: rendered wrong/correct PIN, read-only camera scan/details, USB/display guide/build, Virtual Camera confirmation, protected edit, recovery configuration, PIN change/reset and camera settings pass.
 - Desktop source and packaged smoke: 15 keys, Program preview, hidden initial window and tray icon pass. PWA and APK file-origin UI/PC discovery/PIN/preview smoke tests pass.
-- Local installer build, Elgato validation/package and artifact checksums pass. A final rebuild is required after subsequent source/doc edits.
+- Final local installer build, Elgato validation/package and artifact checksums pass. Packaged configured and first-run tray/preview smoke tests pass, including the PIN prompt before interaction. The Admin panel was also visually inspected at desktop size without clipping/overlap.
 - `node tools/verify-live-startup.mjs --run`: installed OBS 32.2.2 confirms production automatic Virtual Camera and Program PNG. Program unchanged; output restored to off; no Ethernet camera commands.
 - Actual LAN discovery: 253 addresses probed, zero camera candidates; no camera writes/movement sent.
 
@@ -22,7 +22,9 @@ A first-run smoke found that awaiting the interactive wizard could hold desktop 
 
 The user requires all functionality confirmed before publication. Stable remains unchanged until required hardware checks pass. Branch CI may provide a candidate Windows installer and signed APK without stable publication.
 
-Remaining: intended PTZ camera authentication/settings/readback/preset save; physical Stream Deck buttons/icons/profile operation; recovery through the user's configured email provider; Zoom participant view; disposable Windows CI install/upgrade/standard-user/uninstall and signed Android build/lint. SMTP credentials and an intended reachable camera are unavailable. Do not describe simulations as these live checks.
+Candidate **0.1.15**, source commit `6798a98`, passed [GitHub run 50282273813](https://github.com/Sebba1976/khptz/actions/runs/50282273813). Windows installation, legacy-helper upgrade, actual standard-user shared Admin PIN/app/OBS/Stream Deck provisioning, uninstall cleanup, all tests/smokes and artifact hashes passed. Android lint, signed release build and APK signature verification passed. The publish job was skipped because this is a feature branch. Candidate 0.1.14 was cancelled after the first-run fix superseded it; no stable release was published.
+
+Remaining: intended PTZ camera authentication/settings/readback/preset save; physical Stream Deck buttons/icons/profile operation; recovery through the user's configured email provider; Zoom participant view. SMTP credentials and an intended reachable camera are unavailable. Do not describe simulations as these live checks.
 
 ### Migration and rollback
 

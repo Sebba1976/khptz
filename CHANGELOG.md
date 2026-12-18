@@ -10,4 +10,6 @@ Verification: 62 Node tests pass, including verified-TLS SMTP transmission/rejec
 
 Migration: settings schema 1 → 2 enables automatic Virtual Camera once; later opt-outs persist. Default Admin PIN is 0000 without forced change; its salted scrypt verifier is separate from the remote PIN. Existing connections/buttons/profiles survive. Full backups contain credentials and may restore a different Admin PIN; imports save a rollback ZIP.
 
+Candidate build 0.1.15 (application commit 6798a98) passed GitHub run 50282273813: Windows installation/upgrade/real standard-user sharing/uninstall and signed Android lint/build/signature checks succeeded. Stable publication was skipped pending physical hardware/mail-provider/Zoom checks. A follow-up test assertion matches a complete plaintext PIN field rather than four digits that could occur by chance inside a legitimate hash.
+
 Rollback: retain a full backup before deployment. Reinstall the prior stable installer for code rollback, preserving shared data. Use this version's Admin import to restore a backup if needed; do not manually delete shared/security files. Prior versions do not enforce the new Admin gate.

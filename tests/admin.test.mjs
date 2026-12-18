@@ -9,7 +9,7 @@ import {createBackup} from '../src/backups.mjs';
 
 test('initial Admin PIN remains usable, stores a salted verifier and expires/locks sessions',t=>{
   const store=temporaryStore(t);let now=1000000;const auth=new AdminAuth(store.directory,{now:()=>now});
-  const stored=JSON.parse(readFileSync(auth.file));assert.ok(!readFileSync(auth.file,'utf8').includes('0000'));assert.equal(stored.pin.hash.length,64);
+  const stored=JSON.parse(readFileSync(auth.file));assert.ok(!readFileSync(auth.file,'utf8').includes('"0000"'));assert.equal(stored.pin.hash.length,64);
   const other=new AdminAuth(temporaryStore(t).directory);assert.notEqual(other.data.pin.salt,auth.data.pin.salt);
   const cookie='KHAdmin='+auth.unlock('0000','local');assert.equal(auth.authenticated(cookie),true);
   assert.equal(auth.authenticated('KHAdmin=0000'),false);now+=600001;assert.equal(auth.authenticated(cookie),false);
