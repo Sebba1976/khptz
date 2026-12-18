@@ -1,4 +1,5 @@
 import { initializeRemoteManager } from './remote-setup.js';
+import { initializeAdmin } from './admin.js';
 const $ = id => document.getElementById(id);
 let state, editSlot, editPage, customIcon, showingPreview = true, previewBusy = false, toastTimer;
 const pressed = new Map();
@@ -12,7 +13,8 @@ async function run(operation, message) {
   try { const result = await operation(); if (message || result?.message) toast(result?.message || message); await refresh(); return result; }
   catch(error) { toast(error.message,true); }
 }
-initializeRemoteManager({api,notify:toast});
+const admin=initializeAdmin({api,notify:toast,getState:()=>state,refresh,populateSetup,onLock:()=>{$('editMode').checked=false;$('editor').close();$('setupPanel').hidden=true;const remote=document.getElementById('remotePanel');if(remote)remote.hidden=true;for(const id of ['cameraPassword','obsPassword'])$(id).value='';if(state)render();}});
+initializeRemoteManager({api,notify:toast,ensureAdmin:admin.ensure});
 function setConnection(id,text,online) { $(id).textContent = `${online ? '●' : '○'} ${text}`; $(id).classList.toggle('online',online); }
 let renderFingerprint = '';
 function render() {
@@ -24,7 +26,7 @@ function render() {
   setConnection('virtualStatus',state.obs.virtualCamera ? 'Virtual Camera on' : 'Virtual Camera off',state.obs.virtualCamera);
   $('operation').textContent = state.status;
   $('currentScene').textContent = state.obs.scene?.replace('KH Studio - ','') || 'Waiting for OBS';
-  $('outputDescription').textContent = state.obs.connected ? (state.obs.collection === 'KH Studio v1' ? 'OBS Program → OBS Virtual Camera → Zoom' : `Active collection: ${state.obs.collection}. Select KH Studio v1 to use the controller.`) : state.lastError || 'Open setup to connect OBS.';
+  $('outputDescription').textContent = state.lastError || (state.obs.connected ? (state.obs.collection === 'KH Studio v1' ? 'OBS Program → OBS Virtual Camera → Zoom' : `Active collection: ${state.obs.collection}. Select KH Studio v1 to use the controller.`) : 'Open setup to connect OBS.');
   $('pageTitle').textContent = state.page === 'B' ? 'Presets & presentation' : 'Find your frame';
   $('pageSubtitle').textContent = state.page === 'B' ? 'A clear picture. A quiet change.' : 'Hold to move. Release to stop.';
   $('presetsTab').classList.toggle('active',state.page === 'B'); $('ptzTab').classList.toggle('active',state.page === 'A');
@@ -82,7 +84,7 @@ function readConfig() {
   for(const field of ['obsPassword','cameraPassword']) if($(field).value) config[field]=$(field).value;
   return config;
 }
-$('setupToggle').onclick=() => { $('setupPanel').hidden=!$('setupPanel').hidden; if(!$('setupPanel').hidden) populateSetup(); };
+$('setupToggle').onclick=() => run(async() => {if(!await admin.ensure())return;$('setupPanel').hidden=!$('setupPanel').hidden; if(!$('setupPanel').hidden) populateSetup();});
 $('setupClose').onclick=() => $('setupPanel').hidden=true;
 $('prepareObs').onclick=() => run(() => api('prepare-obs',{}));
 $('discoverObs').onclick=() => run(async () => { const r=await api('discover-obs',{}); await refresh(); populateSetup(); return r; });
@@ -97,8 +99,9 @@ $('cameraReturn').onclick=() => run(async () => {
 });
 async function changePage(target) { if(state.page !== target) await run(() => api('page',{page:target})); }
 $('presetsTab').onclick=() => changePage('B'); $('ptzTab').onclick=() => changePage('A');
-$('editMode').onchange=() => { releaseAll(); render(); };
-function openEditor(slot) {
+$('editMode').onchange=() => run(async() => { releaseAll();const requested=$('editMode').checked;$('editMode').checked=requested&&await admin.ensure();render(); });
+async function openEditor(slot) {
+  if(!await admin.ensure())return;
   editSlot=slot; editPage=state.page; const key=state.keys[slot]; customIcon=key.customIcon || '';
   $('editorPosition').textContent=`EDIT ${state.page === 'B' ? 'PRESETS' : 'PTZ'} · COLUMN ${Number(slot[0])+1}, ROW ${Number(slot[2])+1}`;
   $('keyMode').value=key.mode; $('keyTitle').value=key.title || ''; $('keyPreset').value=key.preset || 1;
@@ -123,8 +126,8 @@ $('keyForm').onsubmit=event => {
   run(async () => { await api('button',{page:editPage,slot:editSlot,value}); $('editor').close(); },'Button saved');
 };
 $('resetButton').onclick=() => run(async () => { await api('button',{page:editPage,slot:editSlot,value:null}); $('editor').close(); },'Button restored');
-$('export').onclick=() => { const blob=new Blob([JSON.stringify({version:1,buttons:state.buttons},null,2)],{type:'application/json'}); const url=URL.createObjectURL(blob); const link=document.createElement('a'); link.href=url; link.download='KH-Studio-buttons.json'; link.click(); setTimeout(() => URL.revokeObjectURL(url),1000); };
-$('import').onchange=event => { const file=event.target.files[0]; if(file) run(async () => api('import',JSON.parse(await file.text())),'Button backup imported'); event.target.value=''; };
+$('export').onclick=()=>admin.open();
+$('import').onchange=event => { const file=event.target.files[0]; if(file) run(async () => {if(await admin.ensure())return api('import',JSON.parse(await file.text()));},'Button backup imported'); event.target.value=''; };
 $('previewToggle').onclick=() => { showingPreview=!showingPreview; $('preview').hidden=!showingPreview || !$('preview').src; $('previewPlaceholder').hidden=showingPreview && !!$('preview').src; $('previewToggle').textContent=showingPreview?'Hide preview':'Show preview'; if(showingPreview) preview(); };
 async function preview() {
   if(!showingPreview || previewBusy || document.hidden)return;
@@ -148,11 +151,13 @@ async function preview() {
   if(pending)URL.revokeObjectURL(pending);
 }
 try {
-  await refresh(); populateSetup(); if(!state.config.setupComplete) $('setupPanel').hidden=false;
+  await refresh(); populateSetup();
   preview();
   const query=new URLSearchParams(location.search);
   if(['A','B'].includes(query.get('page'))) { await api('page',{page:query.get('page')}); await refresh(); }
-  if(/^[0-4],[0-2]$/.test(query.get('slot') || '')) { $('editMode').checked=true; render(); openEditor(query.get('slot')); }
+  if(query.has('admin'))await admin.open();
+  else if(/^[0-4],[0-2]$/.test(query.get('slot') || '')) { if(await admin.ensure()){$('editMode').checked=true; render(); await openEditor(query.get('slot'));} }
+  else if(!state.config.setupComplete)await admin.startWizard();
 }
 catch(error) { toast(`Cannot connect to KH Studio: ${error.message}`,true); }
 let refreshing=false;

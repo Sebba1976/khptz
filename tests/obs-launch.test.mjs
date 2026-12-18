@@ -12,6 +12,8 @@ test('OBS uses the tray flag and executable working directory with and without a
   const launch=obsLaunch(executable,{setupComplete:true});assert.deepEqual(launch.args,['--minimize-to-tray','--collection',NAMES.collection]);
   assert.equal(launch.options.cwd,dirname(executable));assert.equal(launch.options.windowsHide,true);
   assert.deepEqual(obsLaunch(executable,{setupComplete:false}).args,['--minimize-to-tray']);
+  assert.ok(obsLaunch(executable,{setupComplete:true,autoVirtualCam:true}).args.includes('--startvirtualcam'));
+  assert.ok(!obsLaunch(executable,{setupComplete:false,autoVirtualCam:true}).args.includes('--startvirtualcam'));
 });
 test('tray setup supports old and new OBS config files, preserves other settings and keeps a backup',t=>{
   const directory=temporaryStore(t).directory;

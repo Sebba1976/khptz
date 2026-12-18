@@ -25,7 +25,7 @@ for name in ['src', 'web', 'remote', 'icons']:
 for name in ['property-inspector.html', 'inspector.js']:
     shutil.copy2(ROOT / name, PLUGIN / name)
 (PLUGIN / 'tools').mkdir()
-for dependency in ['node-forge','qrcode-generator']:
+for dependency in ['node-forge','qrcode-generator','nodemailer','fflate']:
     shutil.copytree(ROOT / 'node_modules' / dependency, PLUGIN / 'node_modules' / dependency)
 shutil.copy2(ROOT / 'tools/displays.ps1', PLUGIN / 'tools/displays.ps1')
 (PLUGIN / 'package.json').write_text(json.dumps({
@@ -96,15 +96,15 @@ with zipfile.ZipFile(bundle,'w',zipfile.ZIP_DEFLATED) as archive:
     sources = []
     for folder in ['src','web','remote','icons','tools','tests','desktop','docs','android']:
         sources.extend(path for path in (ROOT / folder).rglob('*') if path.is_file() and not any(part in ['__pycache__','.gradle','build'] for part in path.relative_to(ROOT).parts) and path.suffix != '.pyc' and path.name != 'local.properties')
-    for name in ['README.md','package.json','package-lock.json','property-inspector.html','inspector.js','Start KH Studio.cmd','Install Stream Deck Plugin.cmd']:
+    for name in ['README.md','AGENTS.md','CHANGELOG.md','package.json','package-lock.json','property-inspector.html','inspector.js','Start KH Studio.cmd','Install Stream Deck Plugin.cmd']:
         if (ROOT / name).exists(): sources.append(ROOT / name)
     sources.extend(path for path in RELEASE.iterdir() if path.is_file() and path.suffix in ['.streamDeckPlugin','.streamDeckProfile'])
-    for dependency in ['node-forge','qrcode-generator']:
+    for dependency in ['node-forge','qrcode-generator','nodemailer','fflate']:
         sources.extend(path for path in (ROOT / 'node_modules' / dependency).rglob('*') if path.is_file())
     for path in sorted(sources):
         archive.write(path,Path(f'KH-Studio-{VERSION}') / path.relative_to(ROOT))
 with zipfile.ZipFile(bundle) as archive:
-    for required in ['node_modules/node-forge/lib/index.js','node_modules/qrcode-generator/dist/qrcode.js','remote/index.html']:
+    for required in ['node_modules/node-forge/lib/index.js','node_modules/qrcode-generator/dist/qrcode.js','node_modules/nodemailer/dist/esm/nodemailer.js','node_modules/fflate/esm/index.mjs','src/admin-auth.mjs','web/admin.js','remote/index.html']:
         if f'KH-Studio-{VERSION}/{required}' not in archive.namelist():
             raise SystemExit('Portable bundle is missing '+required)
 print('Built Stream Deck installer and portable bundle:',VERSION)

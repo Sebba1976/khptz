@@ -45,10 +45,11 @@ export async function prepareObs(store) {
       server_password: cfg.server_password || randomBytes(24).toString('base64url'), first_load: false };
     writeFileSync(file, JSON.stringify(cfg, null, 2), { mode: 0o600 });
   }
-  if(installedMachine()){
-    if(!running){provisionObs(store.directory,obsRoot());store.machineObsReady=true;}
+  if(installedMachine()||store.config.pendingObsRestore){
+    if(!running){provisionObs(store.directory,obsRoot(),{force:store.config.pendingObsRestore});store.machineObsReady=true;}
     else store.machineObsReady=existsSync(join(obsRoot(),'kh-studio-template.json'));
   }
+  if(store.config.pendingObsRestore){if(running)return {message:'Close OBS, then click Prepare / launch OBS again to apply the restored settings.'};store.update({pendingObsRestore:false});}
   discoverObsCredentials(store);
   if (!running) {
     enableObsTray(obsRoot());

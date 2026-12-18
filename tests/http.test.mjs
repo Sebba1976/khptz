@@ -12,6 +12,7 @@ test('local API enforces origin and token, saves buttons and renders main page',
   assert.equal((await fetch(base+'/api/state',{headers:{Origin:'https://evil.example'}})).status,403);
   assert.equal((await fetch(base+'/api/config',{method:'POST',body:'{}'})).status,403);
   const headers={'Content-Type':'application/json','X-KH-Token':state.token};
+  const unlock=await fetch(base+'/api/admin/unlock',{method:'POST',headers,body:JSON.stringify({pin:'0000'})});assert.equal(unlock.status,200);headers.Cookie=unlock.headers.get('Set-Cookie').split(';')[0];
   const save=await fetch(base+'/api/button',{method:'POST',headers,body:JSON.stringify({page:'B',slot:'3,0',value:{mode:'share',title:'Slides'}})});assert.equal(save.status,200);
   const fresh=await(await fetch(base+'/api/state')).json();assert.equal(fresh.keys['3,0'].title,'Slides');
   const pinSave=await fetch(base+'/api/remote/config',{method:'POST',headers,body:JSON.stringify({pin:'0042'})});assert.equal(pinSave.status,200);assert.equal((await pinSave.json()).pinConfigured,true);

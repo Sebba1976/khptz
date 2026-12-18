@@ -54,7 +54,7 @@ In the dashboard, enable **Edit buttons**, then select any slot. Choose its acti
 
 Select a KH Studio Key in Elgato's app to open its property inspector, choose Presets or PTZ, and click **Edit this button**. The editor opens at that key's coordinates. Add the KH Studio Key action to another slot to use that slot's mapping. Mappings are by page and position and are shared across devices; all keys on this 15-key template should use KH Studio Key. Other Stream Deck hardware sizes are not supplied with templates.
 
-**Export button backup** saves actions, names and custom images. **Import backup** replaces the button customizations after validating the whole file. It excludes connection passwords. Button uploads and backups do not touch camera memories.
+Use **Admin → Backup & restore** for a full program ZIP or Stream Deck profiles/icons only. Imports require Admin unlock and replacement confirmation; a rollback ZIP is saved first. Full archives contain credentials/PIN verifiers and the managed OBS setup. Deck archives exclude credentials. Legacy button JSON imports remain supported. See [Admin, guided setup, camera discovery and recovery](ADMIN.md).
 
 ## Zoom behavior
 
@@ -64,7 +64,7 @@ This avoids a Zoom developer application, OAuth setup and an embedded replacemen
 
 ## Files and runtime
 
-- `src/`: dependency-free Node.js 24 service, OBS v5 client, setup, PTZ transport, switching engine and Stream Deck bridge.
+- `src/`: Node.js 24 service, OBS v5 client, Admin authorization/recovery, backups, discovery, PTZ transport and switching/Stream Deck integration.
 - `desktop/`: Electron desktop window, tray lifetime and plugin installation menu.
 - `web/`: dashboard, local preview and button editor.
 - `release/`: Elgato CLI-validated plugin package, editable unpacked plugin and fallback profile import.

@@ -11,6 +11,7 @@ const dashboard = `http://127.0.0.1:${port}`;
 const smoke = process.argv.includes('--smoke-test');
 const background = process.argv.includes('--background');
 let window, tray, service, quitting = false, stopped = false;
+if(smoke&&process.env.KH_STUDIO_DATA)app.setPath('userData',join(process.env.KH_STUDIO_DATA,'electron-smoke'));
 if(process.argv.includes('--machine-init')){
   try{initializeMachine({root:machineRoot(),installDirectory:dirname(process.execPath),resourcesDirectory:app.getAppPath()});app.exit(0);}catch(error){console.error(error);app.exit(1);}
 }else if (!app.requestSingleInstanceLock()) app.quit();
@@ -41,7 +42,7 @@ else {
     }
     Menu.setApplicationMenu(Menu.buildFromTemplate([
       { label:'KH Studio',submenu:[{label:'Show controller',click:showWindow},{label:'Open settings folder',click:()=>shell.openPath(service?.store.directory || settingsDirectory())},{type:'separator'},{label:'Quit KH Studio',click:()=>app.quit()}]},
-      { label:'Stream Deck',submenu:[{label:'Install / update plugin',click:installPlugin},...['Presets','PTZ'].map(name=>({label:`Import ${name} profile`,click:()=>shell.openPath(file('release',`KH Studio - ${name}.streamDeckProfile`))}))]},
+      { label:'Stream Deck',submenu:[{label:'Manage plugin / profiles (Admin)',click:showAdmin}]},
       { label:'View',submenu:[{role:'reload'},{role:'resetZoom'},{role:'zoomIn'},{role:'zoomOut'},{role:'togglefullscreen'}]},
       { label:'Help',submenu:[{label:'Download releases',click:()=>shell.openExternal('https://github.com/Sebba1976/khptz/releases')},{label:'Setup guide',click:()=>shell.openExternal('https://github.com/Sebba1976/khptz/blob/main/docs/SETUP.md')},{label:`Version ${VERSION}`,enabled:false}]}
     ]));
@@ -54,14 +55,16 @@ else {
     window.webContents.on('will-navigate',(event,url) => { if (new URL(url).origin !== dashboard) event.preventDefault(); });
     window.webContents.session.setPermissionRequestHandler((_contents,_permission,callback) => callback(false));
     window.on('close',event => { if (!quitting && !smoke) {event.preventDefault();window.hide();} });
-    if (!smoke || background) {
+    {
       tray = new Tray(nativeImage.createFromPath(file('icons','plugin.png')).resize({width:24,height:24}));
       tray.setToolTip(`KH Studio ${VERSION}`);
-      tray.setContextMenu(Menu.buildFromTemplate([{label:'Open KH Studio',click:showWindow},{label:'Install Stream Deck plugin',click:installPlugin},{type:'separator'},{label:'Quit',click:()=>app.quit()}]));
+      tray.setContextMenu(Menu.buildFromTemplate([{label:'Open KH Studio',click:showWindow},{label:'Stream Deck settings (Admin)',click:showAdmin},{type:'separator'},{label:'Quit',click:()=>app.quit()}]));
       tray.on('double-click',showWindow);
       tray.on('click',showWindow);
     }
     await window.loadURL(dashboard);
+    service?.server.on('streamdeck-package',name=>{if(name==='plugin')installPlugin();else shell.openPath(file('release',`KH Studio - ${name}.streamDeckProfile`)).then(error=>{if(error)dialog.showErrorBox('Stream Deck',error);});});
+    if(!smoke&&service&&!service.store.config.setupComplete){tray.displayBalloon({title:'Welcome to KH Studio',content:'Open KH Studio from this tray icon to run guided camera and OBS setup. Initial Admin PIN: 0000.'});tray.on('balloon-click',showWindow);}
     if (smoke) {
       let result;
       for(let i=0;i<100;i++){
@@ -71,10 +74,10 @@ else {
       }
       const state=await(await fetch(dashboard+'/api/state')).json();Object.assign(result,{app:state.app,version:state.version,background,windowVisible:window.isVisible(),trayCreated:Boolean(tray)});
       if (result.keys !== 15 || result.app !== 'KH Studio' || result.version !== VERSION || !result.previewVisible || !result.previewWidth || !result.previewStatus.includes('Fixture Program')) throw Error('Desktop rendering failed: '+JSON.stringify(result));
-      if(background&&(result.windowVisible||!result.trayCreated))throw Error('Startup must keep KH Studio in the notification area');
+      if(result.windowVisible||!result.trayCreated)throw Error('Startup must keep KH Studio in the notification area');
       if (process.env.KH_SMOKE_RESULT) writeFileSync(process.env.KH_SMOKE_RESULT,JSON.stringify({...result,electron:process.versions.electron,node:process.versions.node}));
       app.quit();
-    } else if(!background) window.show();
+    }
   } catch(error) {
     console.error(error);
     if (!smoke && !background) dialog.showErrorBox('KH Studio could not start', error.message);
@@ -84,3 +87,4 @@ else {
   });
 }
 function showWindow() { if (window) { if (window.isMinimized()) window.restore(); window.show(); window.focus(); } }
+function showAdmin(){if(window){window.loadURL(dashboard+'/?admin=streamdeck');showWindow();}}

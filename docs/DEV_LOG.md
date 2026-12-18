@@ -1,0 +1,27 @@
+# KH Studio development log
+
+## 2026-12-18 — Admin security and guided setup candidate
+
+Implemented on `feature/admin-security-and-guided-setup`. This Markdown log is authoritative: the Documents skill's bundled document runtime is unavailable in this Windows session. No DOCX was produced or historical documentation overwritten.
+
+Changes and rationale are in CHANGELOG.md; operation, migration and limitations are in ADMIN.md. Existing OBS/Stream Deck/Zoom architecture and ordinary controls remain. The application gate checks settings authorization at the server; Windows/external application access remains unchanged.
+
+### Verification
+
+- `npm test`: 62 passed, 0 failed. Prior integration plus Admin/HTTP gates, PIN hashing/change/limits, recovery expiry/one-use codes, full/deck/native profile round trips, certificates, archive rejection, camera CGI values, discovery and config migration.
+- Real Nodemailer transport sends reset mail to a local verified-TLS SMTP fixture and rejects its certificate without the fixture CA. This is not delivery through the user's provider.
+- `npm run smoke:admin`: rendered wrong/correct PIN, read-only camera scan/details, USB/display guide/build, Virtual Camera confirmation, protected edit, recovery configuration, PIN change/reset and camera settings pass.
+- Desktop source and packaged smoke: 15 keys, Program preview, hidden initial window and tray icon pass. PWA and APK file-origin UI/PC discovery/PIN/preview smoke tests pass.
+- Local installer build, Elgato validation/package and artifact checksums pass. A final rebuild is required after subsequent source/doc edits.
+- `node tools/verify-live-startup.mjs --run`: installed OBS 32.2.2 confirms production automatic Virtual Camera and Program PNG. Program unchanged; output restored to off; no Ethernet camera commands.
+- Actual LAN discovery: 253 addresses probed, zero camera candidates; no camera writes/movement sent.
+
+### Publication boundary
+
+The user requires all functionality confirmed before publication. Stable remains unchanged until required hardware checks pass. Branch CI may provide a candidate Windows installer and signed APK without stable publication.
+
+Remaining: intended PTZ camera authentication/settings/readback/preset save; physical Stream Deck buttons/icons/profile operation; recovery through the user's configured email provider; Zoom participant view; disposable Windows CI install/upgrade/standard-user/uninstall and signed Android build/lint. SMTP credentials and an intended reachable camera are unavailable. Do not describe simulations as these live checks.
+
+### Migration and rollback
+
+Settings schema 2 enables automatic Virtual Camera once while preserving later opt-outs. Admin PIN initially 0000, stored as salted scrypt verifier and shared across installed Windows profiles. Full restore can change the Admin PIN and requires OBS restart. Rollback to the prior code removes the Admin gate; preserve shared data and backup archives.

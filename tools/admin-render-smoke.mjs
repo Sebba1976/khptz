@@ -1,0 +1,36 @@
+import {app,BrowserWindow} from 'electron';
+import assert from 'node:assert/strict';
+import {join} from 'node:path';
+import {createApplication} from '../src/app.mjs';
+import {AdminAuth} from '../src/admin-auth.mjs';
+import {ConfigStore} from '../src/config.mjs';
+import {FakeOBS} from '../tests/helpers.mjs';
+const directory=process.env.KH_ADMIN_SMOKE_DATA;if(!directory)throw Error('Run through smoke-admin.mjs');let service,window,result=0;
+app.setPath('userData',join(directory,'electron'));
+app.whenReady().then(async()=>{
+  try{
+    const store=new ConfigStore(directory),mails=[],admin=new AdminAuth(directory,{sendMail:async mail=>mails.push(mail)}),obs=new FakeOBS();store.update({obsPassword:'fixture'});
+    service=createApplication({store,obs,admin,port:19147,camera:{query:async()=>({devname:'Fixture PTZ',contrast:7}),setting:async()=>{},savePreset:async()=>{}},scan:async()=>({cameras:[{name:'Fixture PTZ',address:'http://192.168.1.88',source:'CGI'}],message:'Read-only fixture discovery'})});await service.start();
+    window=new BrowserWindow({show:false,width:1440,height:1000,webPreferences:{sandbox:true,contextIsolation:true,backgroundThrottling:false}});
+    window.webContents.on('console-message',event=>{if(event.level==='error')console.error('Renderer:',event.message);});
+    const js=code=>window.webContents.executeJavaScript(code),until=async code=>{const started=Date.now();while(Date.now()-started<12000){if(await js(code))return;await new Promise(r=>setTimeout(r,60));}throw Error('Timed out: '+code);};
+    const click=id=>js(`document.getElementById(${JSON.stringify(id)}).click()`),fill=(id,value)=>js(`document.getElementById(${JSON.stringify(id)}).value=${JSON.stringify(value)}`),submit=id=>js(`document.getElementById(${JSON.stringify(id)}).requestSubmit()`);
+    await window.loadURL('http://127.0.0.1:19147');await until("document.querySelector('#adminGate')?.open");
+    await fill('unlockPin','1111');await submit('unlockForm');await until("document.querySelector('#unlockError').textContent.includes('Incorrect')");
+    await fill('unlockPin','0000');await submit('unlockForm');await until("document.querySelector('#setupGuide').open");
+    await click('guideScan');await until("document.querySelector('#guideCameras').options.length===2");await js("document.querySelector('#guideCameras').value='http://192.168.1.88';document.querySelector('#guideCameras').dispatchEvent(new Event('change'))");
+    await click('guideTest');await until("document.querySelector('#guideScanStatus').textContent.includes('responded')");await click('guideNext');await until("!document.querySelector('#guideObs').hidden");
+    await click('guideDiscover');await until("document.querySelector('#guideUsb').options.length===2");await click('guideBuild');await until("document.querySelector('#guideError').textContent.includes('ready')");
+    await click('guideNext');await until("!document.querySelector('#guideFinish').hidden");await click('guideVirtual');await until("document.querySelector('#guideError').textContent.includes('confirms')");await click('guideNext');await until("!document.querySelector('#setupGuide').open");
+    assert.equal(store.config.setupComplete,true);assert.equal(store.config.cameraUrl,'http://192.168.1.88');assert.equal(obs.virtual,true);
+    await click('editMode');await until("document.querySelector('#editMode').checked");await js("document.querySelector('#deck .key').click()");await until("document.querySelector('#editor').open");await fill('keyTitle','Protected edit');await submit('keyForm');await until("!document.querySelector('#editor').open");assert.equal(store.data.buttons['B:0,0'].title,'Protected edit');
+    await click('adminToggle');await until("!document.querySelector('#adminPanel').hidden");
+    await fill('recoveryEmail','admin@example.com');await fill('recoveryFrom','studio@example.com');await fill('smtpHost','smtp.example.com');await submit('recoveryForm');await until("document.querySelector('#toast').textContent.includes('Recovery settings saved')");await click('testEmail');await until("document.querySelector('#toast').textContent.includes('Test email sent')");
+    await fill('oldPin','0000');await fill('newPin','0042');await fill('confirmPin','0042');await submit('pinChange');await until("document.querySelector('#adminToggle').textContent.includes('locked')&&!document.querySelector('#editMode').checked");
+    await click('setupToggle');await until("document.querySelector('#adminGate').open");await click('forgotPin');await until("!document.querySelector('#sendReset').disabled");await click('sendReset');await until("document.querySelector('#resetHelp').textContent.includes('was sent')");const code=mails.at(-1).text.match(/\b\d{8}\b/)[0];
+    await fill('resetCode',code);await fill('resetNew','1234');await fill('resetConfirm','1234');await submit('resetForm');await until("!document.querySelector('#unlockForm').hidden");await fill('unlockPin','1234');await submit('unlockForm');await until("!document.querySelector('#adminGate').open");assert.ok(admin.checkPin('1234'));
+    await click('adminToggle');await until("!document.querySelector('#adminPanel').hidden");await click('cameraRead');await until("document.querySelector('#cameraControls input')!==null");
+    console.log('PASS Admin UI: wrong/correct PIN, read-only camera scan, camera details, guided USB/display setup, Virtual Camera confirmation, protected edit, recovery configuration, PIN change, email-code reset and camera settings');
+  }catch(error){console.error(error);if(window)console.error(await window.webContents.executeJavaScript("({guide:document.querySelector('#guideError')?.textContent,toast:document.querySelector('#toast')?.textContent})").catch(()=>null));result=1;}
+  finally{window?.destroy();await service?.close();app.exit(result);}
+});

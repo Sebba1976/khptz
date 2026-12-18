@@ -41,6 +41,8 @@ The smoke test opens a hidden packaged window against an isolated service/data d
 
 ## Troubleshooting Actions
 
+The user requires all functionality confirmed before publication. Run the Admin UI smoke check and record required live hardware/provider checks in `DEV_LOG.md` before merging to `main`. Feature-branch workflow dispatch builds candidate Windows and signed Android artifacts without publishing stable. Keep a candidate there when required hardware/accounts are unavailable; do not claim mocks as physical verification. Publication gates are recorded in `../AGENTS.md`.
+
 - **A test or build fails:** open the failed step's log, fix the source and push. Nothing is released from that failed build.
 - **Publishing is denied:** check repository Actions settings and organization policy. The publish job requests `contents: write`; no personal token is expected.
 - **Rerun after a transient download failure:** rerun the failed jobs from Actions. The version stays the same; uploads use `--clobber` if the release already exists.

@@ -5,7 +5,11 @@ import { fileURLToPath } from 'node:url';
 import { randomBytes } from 'node:crypto';
 import { ConfigStore, NAMES } from './config.mjs';
 import { ObsWebSocket } from './obs.mjs';
-import { CameraApi } from './camera.mjs';
+import { CameraApi, CAMERA_SETTINGS } from './camera.mjs';
+import { AdminAuth } from './admin-auth.mjs';
+import { scanCameras } from './camera-discovery.mjs';
+import { createBackup, inspectBackup, applyBackup } from './backups.mjs';
+import { RemoteAuth } from './remote-auth.mjs';
 import { ObsSetup } from './setup.mjs';
 import { SwitchingEngine } from './engine.mjs';
 import { MotionController } from './motion.mjs';
@@ -21,16 +25,17 @@ import { spawn } from 'node:child_process';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const layouts = JSON.parse(readFileSync(join(root, 'src/layouts.json'), 'utf8'));
 const MIME = { '.html':'text/html; charset=utf-8', '.css':'text/css', '.js':'text/javascript', '.png':'image/png', '.svg':'image/svg+xml' };
-export function createApplication({ store = new ConfigStore(), obs, camera, port = 19101 } = {}) {
+export function createApplication({ store = new ConfigStore(), obs, camera, admin, scan = scanCameras, port = 19101 } = {}) {
   obs ||= new ObsWebSocket(() => store.config);
   camera ||= new CameraApi(() => store.config);
+  admin ||= new AdminAuth(store.directory);
   const setup = new ObsSetup(obs, store);
   const messages = []; const token = randomBytes(24).toString('hex');
   const log = message => { messages.push({ at: new Date().toISOString(), message }); if (messages.length > 40) messages.shift(); };
   const engine = new SwitchingEngine({ obs, camera, store, setup, notify: log });
   const motion = new MotionController(camera, { notify: log });
   const pages = new Map(); let deckSeen = 0, output = {}, lastError = '', setupBusy = false;
-  let configured = JSON.stringify([store.config.obsUrl, store.config.obsPassword]);
+  let configured = JSON.stringify([store.config.obsUrl, store.config.obsPassword]), virtualRetry = 0, virtualError = '', scanBusy = false;
   const page = device => pages.get(device) || 'B';
   function key(device, slot, selectedPage) {
     const p = ['A','B'].includes(selectedPage)?selectedPage:page(device), base = layouts[p]?.[slot], override = store.data.buttons[`${p}:${slot}`];
@@ -51,6 +56,7 @@ export function createApplication({ store = new ConfigStore(), obs, camera, port
       await motion.stop('*'); pages.set(device, page(device) === 'B' ? 'A' : 'B'); return;
     }
     if (data.mode === 'noop') return;
+    if (store.config.pendingObsRestore && data.mode !== 'stop') throw Error('Restart OBS using Prepare / launch OBS to finish restoring settings');
     if (setupBusy) throw Error('Wait for OBS setup to finish');
     if (['ptz','zoom'].includes(data.mode)) {
       if (engine.busy) throw Error('Wait for the current scene change to finish');
@@ -77,14 +83,18 @@ export function createApplication({ store = new ConfigStore(), obs, camera, port
     try {
       const [current, virtual, collection] = await Promise.all([obs.call('GetCurrentProgramScene'), obs.call('GetVirtualCamStatus'), obs.call('GetSceneCollectionList')]);
       output = { connected: true, scene: current.currentProgramSceneName, virtualCamera: virtual.outputActive, collection: collection.currentSceneCollectionName };
-      lastError = '';
-      if(store.machineObsReady&&output.collection===NAMES.collection)try{captureObsTemplate(store.directory,join(process.env.APPDATA||'','obs-studio'));}catch(error){log('Shared OBS settings: '+error.message);}
-      if (store.config.setupComplete && store.config.autoVirtualCam && output.collection === NAMES.collection && !virtual.outputActive && !setupBusy) await engine.ensureVirtualCamera();
+      if(virtual.outputActive||!store.config.autoVirtualCam)virtualError='';lastError=virtualError;
+      if(store.machineObsReady&&!store.config.pendingObsRestore&&output.collection===NAMES.collection)try{captureObsTemplate(store.directory,join(process.env.APPDATA||'','obs-studio'));}catch(error){log('Shared OBS settings: '+error.message);}
+      if (store.config.setupComplete && !store.config.pendingObsRestore && store.config.autoVirtualCam && output.collection === NAMES.collection && !virtual.outputActive && !setupBusy && Date.now() >= virtualRetry) {
+        virtualRetry = Date.now() + 10000;
+        try { await engine.ensureVirtualCamera(); output.virtualCamera = Boolean((await obs.call('GetVirtualCamStatus')).outputActive); if(!output.virtualCamera)throw Error('OBS Virtual Camera did not start');virtualError='';lastError=''; }
+        catch(error) { lastError = virtualError = 'Virtual Camera: ' + error.message; log(lastError); }
+      }
     } catch (error) { output = { connected: false }; lastError = error.message; }
   }
   async function state(device = 'dashboard', selectedPage) {
     const currentPage=['A','B'].includes(selectedPage)?selectedPage:page(device);
-    return { app: 'KH Studio', version: VERSION, ownerId:serviceOwnerId(), backend:process.versions.electron?'desktop':'helper', pid:process.pid, serviceProtocol:2, capabilities:{remote:true,streamDeckProfiles:2,programPreview:2,remotePin:1,remoteDiscovery:1,backgroundStartup:1,sharedSettings:store.directory===installedMachine()?.data?1:0}, token, ...store.publicData(), layouts,
+    return { app: 'KH Studio', version: VERSION, ownerId:serviceOwnerId(), backend:process.versions.electron?'desktop':'helper', pid:process.pid, serviceProtocol:2, capabilities:{remote:true,streamDeckProfiles:2,programPreview:2,remotePin:1,remoteDiscovery:1,adminPin:1,cameraDiscovery:1,backups:1,backgroundStartup:1,sharedSettings:store.directory===installedMachine()?.data?1:0}, token, ...store.publicData(), layouts,
       page: currentPage, keys: Object.fromEntries(Object.keys(layouts.B).map(slot => [slot, key(device,slot,currentPage)])),
       obs: output, lastError, status: engine.status, busy: engine.busy || setupBusy,
       deckConnected: Date.now() - deckSeen < 5000, streamDeck:installedDeckPlugins(), messages, devices: setup.discovery || null };
@@ -92,12 +102,15 @@ export function createApplication({ store = new ConfigStore(), obs, camera, port
   const remote=new RemoteServer({store,obs,getState:state,action,
     setPage:async(device,value)=>{await motion.stop('*');pages.set(device,value);},
     stopOwner:owner=>motion.stop(owner),
-    stopAll:async()=>{++engine.generation;await motion.stopAll();},cameraOnly:()=>engine.cameraOnly(),notify:log});
-  async function readBody(req) {
-    let data = ''; for await (const chunk of req) { data += chunk; if (data.length > 12 * 1024 * 1024) throw Error('Request too large'); }
-    return data ? JSON.parse(data) : {};
+    stopAll:async()=>{++engine.generation;await motion.stopAll();},cameraOnly:()=>{if(store.config.pendingObsRestore)throw Error('Restart OBS to finish restoring settings');return engine.cameraOnly();},notify:log});
+  async function readBody(req, limit = 12 * 1024 * 1024) {
+    let data = ''; for await (const chunk of req) { data += chunk; if (data.length > limit) throw Error('Request too large'); }
+    try{return data ? JSON.parse(data) : {};}catch{throw Error('Invalid JSON request');}
   }
   function json(res, code, data) { res.writeHead(code, { 'Content-Type':'application/json', 'Cache-Control':'no-store' }); res.end(JSON.stringify(data)); }
+  const protectedPaths = new Set(['/api/config','/api/button','/api/discover-obs','/api/prepare-obs','/api/discover','/api/setup','/api/import','/api/remote/config','/api/remote/pairing','/api/remote/revoke','/api/backups/import','/api/cameras/scan','/api/cameras/test','/api/cameras/setting','/api/cameras/save-preset','/api/admin/change-pin','/api/admin/recovery','/api/admin/test-email','/api/streamdeck/install','/api/streamdeck/profile']);
+  const idle = () => { if(engine.busy || setupBusy || motion.active.size)throw Error('Wait until controls are idle'); };
+  const adminCookie = (res,value='') => res.setHeader('Set-Cookie',`KHAdmin=${value}; HttpOnly; SameSite=Strict; Path=/api; ${value?'Max-Age=1800':'Max-Age=0'}`);
   const server = createServer(async (req,res) => {
     res.setHeader('X-Content-Type-Options', 'nosniff'); res.setHeader('Referrer-Policy','no-referrer');
     res.setHeader('Content-Security-Policy', "default-src 'self'; img-src 'self' data: blob:; script-src 'self'; style-src 'self'; connect-src 'self'; frame-ancestors 'none'");
@@ -111,6 +124,13 @@ export function createApplication({ store = new ConfigStore(), obs, camera, port
         return json(res,200,await state(device,url.searchParams.get('layout')));
       }
       if(req.method==='GET'&&url.pathname==='/api/remote/info')return json(res,200,remote.info());
+      if(req.method==='GET'&&url.pathname==='/api/admin/status')return json(res,200,admin.summary(req.headers.cookie));
+      if(req.method==='GET'&&url.pathname==='/api/admin/recovery'){admin.require(req.headers.cookie);return json(res,200,admin.recoverySettings());}
+      if(req.method==='GET'&&url.pathname==='/api/cameras/settings'){admin.require(req.headers.cookie);return json(res,200,{values:await camera.query('image'),controls:CAMERA_SETTINGS});}
+      if(req.method==='GET'&&url.pathname==='/api/backups/export'){
+        admin.require(req.headers.cookie); idle();const kind=url.searchParams.get('kind');if(kind==='full'&&!store.config.pendingObsRestore&&output.collection===NAMES.collection)captureObsTemplate(store.directory,join(process.env.APPDATA||'','obs-studio'));const bytes=createBackup(store,kind);
+        res.writeHead(200,{'Content-Type':'application/zip','Content-Disposition':`attachment; filename="KH-Studio-${kind}-backup.zip"`,'Cache-Control':'no-store'});return res.end(bytes);
+      }
       if (req.method === 'GET' && url.pathname === '/api/preview') {
         const sourceName = (await obs.call('GetCurrentProgramScene')).currentProgramSceneName;
         if(!sourceName)throw Error('OBS has no active Program scene');
@@ -120,8 +140,39 @@ export function createApplication({ store = new ConfigStore(), obs, camera, port
       }
       if (req.method === 'POST' && url.pathname.startsWith('/api/')) {
         if (req.headers['x-kh-token'] !== token) return json(res,403,{error:'Reload KH Studio to reconnect'});
-        const data = await readBody(req); let result = {};
+        if(protectedPaths.has(url.pathname))admin.require(req.headers.cookie);
+        const data = await readBody(req,url.pathname==='/api/backups/import'?90*1024*1024:12*1024*1024); let result = {};
         switch (url.pathname) {
+          case '/api/admin/unlock': adminCookie(res,admin.unlock(data.pin,req.socket.remoteAddress));result=admin.summary(res.getHeader('Set-Cookie'));break;
+          case '/api/admin/lock': admin.lock(req.headers.cookie);adminCookie(res);break;
+          case '/api/admin/change-pin':admin.changePin(data,req.socket.remoteAddress);adminCookie(res);result={message:'PIN changed. Unlock Admin with the new PIN.'};break;
+          case '/api/admin/recovery':result=admin.configureRecovery(data);break;
+          case '/api/admin/test-email':result=await admin.testDelivery();break;
+          case '/api/admin/request-reset':result=await admin.requestReset();break;
+          case '/api/admin/reset-pin':result=admin.resetPin(data);adminCookie(res);break;
+          case '/api/cameras/scan':
+            if(scanBusy)throw Error('A camera scan is already running');scanBusy=true;
+            try{result=await scan({networkAddress:data.networkAddress});}finally{scanBusy=false;}break;
+          case '/api/cameras/test':result={device:await camera.query('device'),message:'Camera responded to a read-only device query.'};break;
+          case '/api/cameras/setting':case '/api/cameras/save-preset':
+            idle();setupBusy=true;
+            try{if(url.pathname.endsWith('setting')){await camera.setting(data.name,data.value);result={message:'Camera setting sent.'};}else{await camera.savePreset(data.preset);result={message:'Current camera position saved to the selected hardware preset.'};}}
+            finally{setupBusy=false;}break;
+          case '/api/streamdeck/install':case '/api/streamdeck/profile':
+            if(!server.listenerCount('streamdeck-package'))throw Error('Open this action in the KH Studio desktop app');
+            if(url.pathname.endsWith('profile')&&!['Presets','PTZ'].includes(data.name))throw Error('Invalid profile');
+            server.emit('streamdeck-package',url.pathname.endsWith('install')?'plugin':data.name);break;
+          case '/api/backups/import': {
+            idle();if(typeof data.archive!=='string'||!/^[A-Za-z0-9+/]+={0,2}$/.test(data.archive))throw Error('Select a valid backup archive');
+            const backup=inspectBackup(Buffer.from(data.archive,'base64'),data.kind);
+            setupBusy=true;
+            try{
+              if(backup.kind==='full')await remote.close();
+              applyBackup(store,backup);let remoteError='';
+              if(backup.kind==='full'){if(backup.admin){admin.restore(backup.admin);adminCookie(res);}remote.auth=new RemoteAuth(store.directory);if(store.config.remoteEnabled)await remote.start().catch(error=>{remoteError=' Remote restart failed: '+error.message;log(remoteError);});}
+              result={message:(backup.kind==='full'?'Full settings restored. '+(backup.admin?'Unlock with the backup PIN. ':'')+'Close OBS, then use Prepare / launch OBS to apply its saved profile.':'Stream Deck actions, labels and icons restored.')+remoteError};
+            }finally{setupBusy=false;}break;
+          }
           case '/api/remote/config': {
             if(data.pin!==undefined)remote.auth.setPin(data.pin);
             if(data.port!==undefined&&remote.server&&Number(data.port)!==remote.port)await remote.close();
@@ -137,6 +188,7 @@ export function createApplication({ store = new ConfigStore(), obs, camera, port
             if (!['A','B'].includes(data.page)) throw Error('Invalid page');
             await motion.stop('*'); pages.set(data.device || 'dashboard',data.page); break;
           case '/api/camera':
+            if(store.config.pendingObsRestore)throw Error('Restart OBS using Prepare / launch OBS to finish restoring settings');
             if (!store.config.setupComplete || setupBusy) throw Error('Complete OBS setup first');
             await engine.cameraOnly(); break;
           case '/api/stop': ++engine.generation; await motion.stopAll(); engine.report('PTZ stop sent; any pending camera reveal cancelled'); break;
@@ -174,14 +226,14 @@ export function createApplication({ store = new ConfigStore(), obs, camera, port
       if (req.method !== 'GET') return json(res,405,{error:'Method not allowed'});
       let file;
       if (url.pathname === '/') file = join(root,'web/index.html');
-      else if (/^\/(app\.js|remote-setup\.js|style\.css)$/.test(url.pathname)) file = join(root,'web',url.pathname.slice(1));
+      else if (/^\/(app\.js|admin\.js|remote-setup\.js|style\.css)$/.test(url.pathname)) file = join(root,'web',url.pathname.slice(1));
       else if (/^\/icons\/[a-z0-9@-]+\.png$/.test(url.pathname)) file = join(root,url.pathname.slice(1));
       if (!file || !existsSync(file)) return json(res,404,{error:'Not found'});
       res.writeHead(200,{'Content-Type':MIME[extname(file)] || 'application/octet-stream'}); res.end(readFileSync(file));
-    } catch(error) { log(error.message); json(res,400,{error:error.message}); }
+    } catch(error) { log(error.message); json(res,error.status||400,{error:error.message}); }
   });
   let polling;
-  return { server, store, obs, engine, setup, motion, remote, action, state, refresh,
+  return { server, store, obs, engine, setup, motion, remote, admin, action, state, refresh,
     async start() {
       await new Promise((resolve,reject) => { server.once('error',reject); server.listen(port,'127.0.0.1',resolve); });
       if (!store.config.obsPassword) { try { discoverObsCredentials(store); } catch(error) { log(error.message); } }

@@ -23,6 +23,6 @@ export function enableObsTray(directory){
   }
 }
 export function obsLaunch(executable,config){return {
-  args:['--minimize-to-tray',...(config.setupComplete?['--collection',NAMES.collection]:[])],
+  args:['--minimize-to-tray',...(config.setupComplete?['--collection',NAMES.collection]:[]),...(config.setupComplete&&config.autoVirtualCam?['--startvirtualcam']:[])],
   options:{cwd:dirname(executable),detached:true,windowsHide:true,stdio:'ignore'}
 };}

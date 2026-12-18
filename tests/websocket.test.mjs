@@ -43,7 +43,8 @@ test('Stream Deck bridge registers, renders both layouts, recalls presets, and s
   deck.send({event:'keyDown',context:'ctx00'});await until(()=>commands.includes('preset:1'));await until(()=>obs.current===NAMES.camera);
   // Exercise the actual app editor endpoint while the hardware bridge is running.
   const state=await app.state();
-  const save=async(page,title)=>{const result=await fetch('http://127.0.0.1:19111/api/button',{method:'POST',headers:{'Content-Type':'application/json','X-KH-Token':state.token},body:JSON.stringify({page,slot:'0,0',value:page==='B'?{mode:'preset',preset:2,title,customIcon:PNG}:{mode:'ptz',direction:'leftup',title}})});assert.equal(result.status,200);};
+  const cookie='KHAdmin='+app.admin.unlock('0000','fixture');
+  const save=async(page,title)=>{const result=await fetch('http://127.0.0.1:19111/api/button',{method:'POST',headers:{'Content-Type':'application/json','X-KH-Token':state.token,Cookie:cookie},body:JSON.stringify({page,slot:'0,0',value:page==='B'?{mode:'preset',preset:2,title,customIcon:PNG}:{mode:'ptz',direction:'leftup',title}})});assert.equal(result.status,200);};
   await save('B','Updated Wide');
   await until(()=>events.some(m=>m.event==='setTitle'&&m.context==='ctx00'&&m.payload.title==='Updated Wide'));
   assert.ok(events.some(m=>m.event==='setImage'&&m.context==='ctx00'&&m.payload.image===PNG));

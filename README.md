@@ -8,9 +8,9 @@ USB camera video, PTZOptics-style Ethernet control, automated OBS setup, and cus
 
 1. Download **`KH-Studio-<version>-Setup.exe`** from the [latest release](https://github.com/Sebba1976/khptz/releases/latest).
 2. Run the installer with administrator approval once. KH Studio installs for all Windows users and starts in the notification area at every sign-in. Open its controller from the tray icon, desktop or Start menu. OBS also launches into the notification area. Its runtime is included; Node.js is not a user prerequisite. [Startup details](docs/STARTUP.md).
-3. In the app menu, choose **Stream Deck → Install / update plugin**, then select **KH Studio - Presets** in Elgato's app. **Switch** opens the separate **KH Studio - PTZ** profile. Import commands for both profiles are available in that menu.
-4. Use **Setup & connections** to enter the camera's Ethernet address, choose its USB capture feed and display, and build the OBS collection.
-5. Start Virtual Camera and choose **OBS Virtual Camera** in Zoom's video settings once. Audio stays in Zoom.
+3. Open the tray controller and unlock Admin with **0000** on a new install. The PIN may be retained or changed in Admin. Follow the guide to scan/select a camera, enter Ethernet details, choose USB video/display and build OBS scenes.
+4. In **Admin → Stream Deck**, install/update the plugin or import profiles if needed, then select **KH Studio - Presets** in Elgato's app. **Switch** opens **KH Studio - PTZ**. Button and camera settings require Admin unlock.
+5. Virtual Camera starts automatically after setup. Select **OBS Virtual Camera** in Zoom video settings once. Audio stays in Zoom. See [Admin, recovery, camera controls and backups](docs/ADMIN.md).
 
 Install [OBS Studio](https://obsproject.com/) and [Elgato Stream Deck](https://www.elgato.com/downloads) separately for all users. Stream Deck 7.1+ is required for the plugin. Desktop installers are for Windows x64 and are currently unsigned. The installer migrates the admin's existing setup into `%ProgramData%/KH Studio/data`, shares app settings/artwork/PINs across accounts, and provisions the managed OBS setup and KH Stream Deck layouts for each user. Original files and shared settings survive uninstall. See [upgrade and account-sharing details](docs/STARTUP.md).
 
@@ -36,7 +36,7 @@ Every push or merge to **`main`** automatically:
 6. Builds and release-signs the Android remote APK, checks it with Android Lint and verifies its signature.
 7. Publishes a numbered [GitHub release](https://github.com/Sebba1976/khptz/releases) with the Windows installer, Android APK and supporting files.
 
-Pull requests run the same build checks and retain downloadable workflow artifacts without publishing a release. The workflow can also be run manually from the [Actions page](https://github.com/Sebba1976/khptz/actions/workflows/release.yml). Failed checks prevent publication. Builds are queued rather than cancelled, so each successful update to `main` gets its own release.
+Pull requests run build checks and retain artifacts without publishing. Manual workflow runs on feature branches also build candidate installers/APKs without stable publication. Failed checks prevent publication. Before merging to `main`, confirm the hardware/provider checks required by the change; see [project verification rules](AGENTS.md). Builds are queued rather than cancelled.
 
 The base version is in `package.json`. The build adds the workflow run number to its patch component: base `0.1.0` and run `12` produce `0.1.12`. To start a new minor series, change the base to `0.2.0`. The computed version is applied to the desktop app, installer, dashboard, plugin manifest and ZIP within the build checkout; no version-bump commits or personal access-token secrets are needed. GitHub's temporary workflow token publishes the release. See [release maintenance](docs/RELEASING.md).
 

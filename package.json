@@ -20,6 +20,7 @@
     "desktop": "electron .",
     "dist:win": "npm run build && electron-builder --win nsis --x64 --publish never && node tools/checksums.mjs",
     "smoke:desktop": "node tools/smoke-desktop.mjs",
+    "smoke:admin": "node tools/smoke-admin.mjs",
     "smoke:remote": "node tools/smoke-remote.mjs",
     "smoke:native-remote": "node tools/smoke-native-remote.mjs",
     "release:version": "node tools/version.mjs --ci"
@@ -85,7 +86,9 @@
     }
   },
   "dependencies": {
+    "fflate": "0.8.4",
     "node-forge": "1.4.5",
+    "nodemailer": "10.6.7",
     "qrcode-generator": "2.0.4"
   }
 }

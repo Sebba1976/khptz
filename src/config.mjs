@@ -14,7 +14,7 @@ export const DEFAULTS = Object.freeze({
   cameraUsername: '', cameraPassword: '', panSpeed: 8, tiltSpeed: 8, zoomSpeed: 5,
   transitionMode: 'freeze', presetHoldMs: 3000, fadeBlackMs: 250,
   fadeReturnMs: 400, shareFadeMs: 250, usbDevice: '', displayId: '',
-  autoVirtualCam: false, setupComplete: false,
+  autoVirtualCam: true, setupComplete: false, pendingObsRestore: false,
   remoteEnabled: false, remotePort: 19102, remoteFps: 2, remoteWidth: 640
 });
 const modes = new Set(['noop', 'preset', 'ptz', 'zoom', 'home', 'share', 'black', 'camera', 'layout', 'stop', 'startvirtual']);
@@ -52,7 +52,7 @@ export function validateConfig(patch) {
   const out = {};
   for (const [key, value] of Object.entries(patch)) {
     if (!(key in DEFAULTS)) continue;
-    if (['setupComplete', 'autoVirtualCam', 'remoteEnabled'].includes(key)) { out[key] = Boolean(value); continue; }
+    if (['setupComplete', 'autoVirtualCam', 'remoteEnabled', 'pendingObsRestore'].includes(key)) { out[key] = Boolean(value); continue; }
     if (typeof DEFAULTS[key] === 'number') {
       const n = Number(value);
       const limits = { panSpeed: [1,20], tiltSpeed: [1,15], zoomSpeed: [0,7], presetHoldMs: [250,60000], remotePort:[1024,65534], remoteFps:[0.5,5], remoteWidth:[320,1280] }[key] || [50,10000];
@@ -77,13 +77,16 @@ export class ConfigStore extends EventEmitter {
   constructor(directory = settingsDirectory()) {
     super(); this.directory = directory; mkdirSync(directory, { recursive: true });
     this.file = join(directory, 'settings.json');
-    this.data = { version: 1, config: { ...DEFAULTS }, buttons: {} };
+    this.data = { version: 2, config: { ...DEFAULTS }, buttons: {} };
     if (existsSync(this.file)) {
       const saved = JSON.parse(readFileSync(this.file, 'utf8'));
       this.data.config = { ...DEFAULTS, ...validateConfig(saved.config || {}) };
+      // v1 shipped with automatic Virtual Camera disabled, including saved installs.
+      if((saved.version||1)<2)this.data.config.autoVirtualCam=true;
       for (const [key, value] of Object.entries(saved.buttons || {})) {
         if (/^[AB]:[0-4],[0-2]$/.test(key)) this.data.buttons[key] = validateKey(value);
       }
+      if((saved.version||1)<2)this.save();
     }
   }
   get config() { return this.data.config; }

@@ -14,7 +14,7 @@ function setIni(text,section,values){const lines=text.replace(/^\uFEFF/,'').spli
 export function initializeMachine({root,installDirectory,resourcesDirectory,legacy=legacyDirectory(),obsRoot=join(process.env.APPDATA||'','obs-studio')}){
   const data=join(root,'data');mkdirSync(data,{recursive:true});
   // Migrate only once. Future installers must not replace the shared operator settings.
-  for(const name of ['settings.json','remote-pin.json','remote-devices.json'])if(existsSync(join(legacy,name))&&!existsSync(join(data,name)))copyFileSync(join(legacy,name),join(data,name));
+  for(const name of ['settings.json','admin-security.json','remote-pin.json','remote-devices.json'])if(existsSync(join(legacy,name))&&!existsSync(join(data,name)))copyFileSync(join(legacy,name),join(data,name));
   for(const name of ['remote-tls','frames'])if(existsSync(join(legacy,name))&&!existsSync(join(data,name)))cpSync(join(legacy,name),join(data,name),{recursive:true});
   atomicJson(join(root,'installation.json'),{schema:1,installDirectory,resourcesDirectory});
   if(!existsSync(join(data,'obs-template.json')))captureObsTemplate(data,obsRoot);
@@ -36,10 +36,10 @@ export function captureObsTemplate(data,obsRoot){
   atomicJson(file,{...template,fingerprint});return true;
 }
 
-export function provisionObs(data,obsRoot){
+export function provisionObs(data,obsRoot,{force=false}={}){
   const file=join(data,'obs-template.json');if(!existsSync(file))return false;
   const template=JSON.parse(readFileSync(file,'utf8'));if(template.schema!==1||template.scene?.name!=='KH Studio v1')throw Error('Invalid shared KH OBS template');
-  const marker=join(obsRoot,'kh-studio-template.json');if(existsSync(marker)&&JSON.parse(readFileSync(marker,'utf8')).fingerprint===template.fingerprint)return false;
+  const marker=join(obsRoot,'kh-studio-template.json');if(!force&&existsSync(marker)&&JSON.parse(readFileSync(marker,'utf8')).fingerprint===template.fingerprint)return false;
   mkdirSync(join(obsRoot,'basic','scenes'),{recursive:true});
   let sceneFile=join(obsRoot,'basic','scenes','KH_Studio_Shared.json');
   for(const name of readdirSync(join(obsRoot,'basic','scenes')))if(name.endsWith('.json')){try{if(JSON.parse(readFileSync(join(obsRoot,'basic','scenes',name),'utf8')).name==='KH Studio v1'){sceneFile=join(obsRoot,'basic','scenes',name);break;}}catch{}}
