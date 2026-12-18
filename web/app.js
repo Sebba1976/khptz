@@ -157,7 +157,8 @@ try {
   if(['A','B'].includes(query.get('page'))) { await api('page',{page:query.get('page')}); await refresh(); }
   if(query.has('admin'))await admin.open();
   else if(/^[0-4],[0-2]$/.test(query.get('slot') || '')) { if(await admin.ensure()){$('editMode').checked=true; render(); await openEditor(query.get('slot'));} }
-  else if(!state.config.setupComplete)await admin.startWizard();
+  // Keep page loading and the tray startup independent of waiting for a person.
+  else if(!state.config.setupComplete)admin.startWizard().catch(error=>toast(error.message,true));
 }
 catch(error) { toast(`Cannot connect to KH Studio: ${error.message}`,true); }
 let refreshing=false;

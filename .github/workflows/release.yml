@@ -52,6 +52,8 @@ jobs:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
       - name: Smoke test the packaged desktop application
         run: npm run smoke:desktop -- --packaged
+      - name: Verify first-run tray startup does not wait for PIN entry
+        run: npm run smoke:desktop -- --packaged --first-run
       - name: Verify release files and checksums
         run: node tools/verify-artifacts.mjs
       - name: Verify legacy upgrade, real standard-user sharing and uninstall cleanup

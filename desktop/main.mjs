@@ -68,13 +68,14 @@ else {
     if (smoke) {
       let result;
       for(let i=0;i<100;i++){
-        result=await window.webContents.executeJavaScript(`(()=>{const image=document.querySelector('#preview');return {title:document.title,keys:document.querySelectorAll('#deck .key').length,previewWidth:image.naturalWidth,previewVisible:!image.hidden,previewStatus:document.querySelector('#previewStatus').textContent};})()`);
+        result=await window.webContents.executeJavaScript(`(()=>{const image=document.querySelector('#preview');return {title:document.title,keys:document.querySelectorAll('#deck .key').length,previewWidth:image.naturalWidth,previewVisible:!image.hidden,previewStatus:document.querySelector('#previewStatus').textContent,adminPrompt:document.querySelector('#adminGate')?.open};})()`);
         if(result.keys===15&&result.previewWidth&&result.previewVisible)break;
         await new Promise(resolve=>setTimeout(resolve,100));
       }
       const state=await(await fetch(dashboard+'/api/state')).json();Object.assign(result,{app:state.app,version:state.version,background,windowVisible:window.isVisible(),trayCreated:Boolean(tray)});
       if (result.keys !== 15 || result.app !== 'KH Studio' || result.version !== VERSION || !result.previewVisible || !result.previewWidth || !result.previewStatus.includes('Fixture Program')) throw Error('Desktop rendering failed: '+JSON.stringify(result));
       if(result.windowVisible||!result.trayCreated)throw Error('Startup must keep KH Studio in the notification area');
+      if(process.env.KH_SMOKE_FIRST_RUN&&!result.adminPrompt)throw Error('First-run Admin prompt is missing');
       if (process.env.KH_SMOKE_RESULT) writeFileSync(process.env.KH_SMOKE_RESULT,JSON.stringify({...result,electron:process.versions.electron,node:process.versions.node}));
       app.quit();
     }

@@ -18,6 +18,8 @@ Changes and rationale are in CHANGELOG.md; operation, migration and limitations 
 
 ### Publication boundary
 
+A first-run smoke found that awaiting the interactive wizard could hold desktop page-load completion until PIN entry. Startup now opens the wizard asynchronously; configured and first-run smoke fixtures are separate and CI checks both. Timeout diagnostics report an explicit failure rather than treating an exited process as success.
+
 The user requires all functionality confirmed before publication. Stable remains unchanged until required hardware checks pass. Branch CI may provide a candidate Windows installer and signed APK without stable publication.
 
 Remaining: intended PTZ camera authentication/settings/readback/preset save; physical Stream Deck buttons/icons/profile operation; recovery through the user's configured email provider; Zoom participant view; disposable Windows CI install/upgrade/standard-user/uninstall and signed Android build/lint. SMTP credentials and an intended reachable camera are unavailable. Do not describe simulations as these live checks.

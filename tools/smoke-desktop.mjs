@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -13,22 +13,25 @@ const directory=mkdtempSync(join(tmpdir(),'kh-desktop-smoke-'));
 const resultFile=join(directory,'result.json');
 const packaged=process.argv.includes('--packaged');
 const installed=process.argv.includes('--installed');
+const firstRun=process.argv.includes('--first-run');
 if(installed&&!process.env.KH_INSTALLED_EXE)throw Error('KH_INSTALLED_EXE is required for an installed-app smoke test');
 const executable=installed?process.env.KH_INSTALLED_EXE:packaged?join(root,'dist','win-unpacked','KH Studio.exe'):require('electron');
 const args=packaged||installed?['--smoke-test']:[root,'--smoke-test'];
 if(process.argv.includes('--background'))args.push('--background');
-const env={...process.env,KH_STUDIO_PORT:'19121',KH_STUDIO_DATA:directory,KH_SMOKE_RESULT:resultFile};
+const env={...process.env,KH_STUDIO_PORT:'19121',KH_STUDIO_DATA:directory,KH_SMOKE_RESULT:resultFile,KH_SMOKE_FIRST_RUN:firstRun?'1':''};
 delete env.ELECTRON_RUN_AS_NODE;
 const obs=new FakeOBS();obs.current='Fixture Program';obs.collection='Unmanaged collection';
 const fixtureImage='data:image/png;base64,'+readFileSync(join(root,'icons','plugin.png')).toString('base64');
 const originalCall=obs.call.bind(obs);obs.call=(type,data)=>type==='GetSourceScreenshot'?Promise.resolve({imageData:fixtureImage}):originalCall(type,data);
-const service=createApplication({store:new ConfigStore(directory),obs,port:19121});
+const store=new ConfigStore(directory);store.update({setupComplete:!firstRun,obsPassword:'fixture'});
+const service=createApplication({store,obs,port:19121});
 try {
   await service.start();
   const child=spawn(executable,args,{env,stdio:['ignore','pipe','pipe'],windowsHide:true});
   let output='';child.stdout.on('data',d=>output+=d);child.stderr.on('data',d=>output+=d);
-  const timer=setTimeout(()=>child.kill(),packaged ? 45000 : 180000);
+  let timedOut=false;const timer=setTimeout(()=>{timedOut=true;child.kill();},packaged ? 45000 : 180000);
   const code=await new Promise((resolve,reject)=>{child.on('error',reject);child.on('exit',resolve);});clearTimeout(timer);
   if(code!==0)throw Error(`Desktop exited with ${code}: ${output.slice(-4000)}`);
+  if(timedOut||!existsSync(resultFile))throw Error(`Desktop smoke ${timedOut?'timed out':'did not write its result'}: ${output.slice(-4000)}`);
   console.log('PASS desktop smoke:',JSON.parse(readFileSync(resultFile,'utf8')));
 } finally {await service.close();rmSync(directory,{recursive:true,force:true});}
