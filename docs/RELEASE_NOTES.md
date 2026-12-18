@@ -1,5 +1,9 @@
 Download **KH-Studio-*-Setup.exe** for the all-users Windows installer and **KH-Studio-Remote-*.apk** for the signed Android remote.
 
+New: the installer adds **Close KH Studio and OBS** to every user's desktop. Click it after use, wait for both apps to exit, then shut down Windows. It finishes active OBS outputs, requests a normal OBS exit and prevents the Stream Deck bridge from restarting KH Studio. Open KH Studio again (or sign in normally) to resume. It works when the apps are already closed, preserves settings and never force-kills OBS. OBS dialogs or a blocked exit are reported for attention before powering off.
+
+Shutdown verification covers output ordering/finalization, cancellation of Virtual Camera polling, restart prevention, and a real hidden Windows test window receiving a normal close request. CI also exercises the packaged command and verifies shortcut installation/removal. The user's specific OBS plugins and Windows shutdown error have not been reproduced directly; a blocked OBS exit remains visible rather than being reported as a successful close.
+
 KH Studio now starts hidden in the system tray on every initial launch. Open its tray icon to use the console. New installs open a guided camera/OBS setup flow after Admin unlock, including read-only LAN PTZ discovery and manual camera entry.
 
 Initial Admin PIN: **0000**, with no forced change. Settings, button edits, camera preset saving/image settings, remote configuration and imports require Admin unlock. PINs use salted hashes. Change the PIN by entering the correct existing PIN and the new PIN twice. Configure a recovery email and verified-TLS SMTP service in Admin, send a test email and check the mailbox before relying on PIN recovery. Email address alone is insufficient. Ordinary preset recall, PTZ, Stop, Share, FTB and page switching remain available while locked.

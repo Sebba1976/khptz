@@ -27,3 +27,4 @@ remote-pin.json
 remote-devices.json
 remote-tls/
 admin-security.json
+controller-stopped.json

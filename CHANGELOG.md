@@ -21,3 +21,13 @@ Request: correct stopping at pushed feature branches/candidates instead of publi
 Changed: AGENTS.md, README.md, docs/RELEASING.md and docs/ACCEPTANCE.md now require testing, committing/pushing to main, monitoring publication and verifying downloads. Unavailable hardware/provider checks are disclosed rather than independently withholding release. docs/RELEASE_NOTES.md explicitly lists those unperformed checks. docs/DEV_LOG.md records this correction. Release download documentation now matches the all-users installer and two profiles. No application code or stored data changed.
 
 Verification: application candidate 0.1.15 previously passed the full Windows/Android workflow; the main-branch workflow reruns all tests and builds before publication. Final publication evidence is recorded in docs/DEV_LOG.md. Rollback: revert this documentation/process commit if instructed; application settings and migration behavior remain unchanged.
+
+## 2026-12-19 — Installed clean-shutdown desktop shortcut
+
+Request: provide an installed desktop shortcut to close background OBS and KH Studio before Windows shutdown, avoiding an abrupt OBS exit.
+
+Changed: desktop/installer.nsh creates/removes the shared desktop shortcut; desktop/main.mjs handles --shutdown through the existing instance or a shutdown-only process. New src/shutdown.mjs and tools/close-obs.ps1 stop outputs and request a normal OBS window close, restricted to the current session and verified process identity. src/studio-stop.mjs and app/main entry points prevent automatic Stream Deck restart until explicit app launch/sign-in. Application close is idempotent and prevents late Virtual Camera restarts. package.json includes the native helper. Tests, CI, startup instructions and release notes cover the new flow and shortcut cleanup.
+
+Verification: 69 tests pass, including native hidden-window WM_CLOSE, output finalization, timeout/error handling and restart prevention. Desktop/Admin/PWA/native remote smoke checks pass. The release workflow additionally runs the packaged shutdown flow and actual installer shortcut checks before publishing. Real user OBS plugins and the reported OS-shutdown error are not directly reproduced; no force termination is used.
+
+Data/rollback: no settings schema or profile migration. A per-user operational stop marker is cleared by explicit app launch/sign-in startup. Camera/OBS/button/security data remains intact. Roll back by installing the previous release if needed; normal app launch resumes the controller and existing settings remain preserved.

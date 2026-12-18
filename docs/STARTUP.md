@@ -8,6 +8,16 @@ KH Studio prepares and launches OBS automatically when it starts and OBS is inst
 
 Startup runs **at sign-in in the interactive user's desktop session**. OBS, USB video capture, Stream Deck and screen capture use that desktop. See [Microsoft's interactive-service guidance](https://learn.microsoft.com/en-us/windows/win32/services/interactive-services) and [OBS launch parameters](https://obsproject.com/kb/launch-parameters).
 
+## Close everything before turning off the PC
+
+The installer creates **Close KH Studio and OBS** on the shared Windows desktop, including when upgrading an existing installation. Double-click it after use, wait for both applications to exit, then shut Windows down normally. It does not turn off the PC itself or require the Admin PIN.
+
+The shortcut calls the installed app with `--shutdown`. An already-running KH Studio instance handles it; otherwise it runs a shutdown-only helper without launching the controller or OBS. It pauses automatic Stream Deck reconnection, stops the controller and its Virtual Camera polling, requests active OBS recording/stream/replay/Virtual Camera outputs to stop, then sends a normal Windows close request to OBS in the current Windows session. OBS can save settings and finish files normally. Other users' OBS processes are excluded, and process start times are checked before sending close requests.
+
+OBS may briefly appear while closing. If OBS displays a remux/recording/error dialog or does not exit within the timeout, the helper reports that it still needs attention; it never force-kills OBS. Check its window before shutting down Windows. Repeating the shortcut when both applications are closed is safe.
+
+The Stream Deck bridge stays installed/running but does not reopen the controller after this intentional shutdown. Open **KH Studio** again to resume; normal Windows sign-in startup also resumes it. App settings, camera memories, scenes and both profiles are preserved. Uninstall removes the additional desktop shortcut.
+
 The camera setup, button actions/artwork, hashed Admin/pairing PINs, remote sessions and TLS identity are shared in **`%ProgramData%/KH Studio/data`**. The installer imports the installing administrator's existing setup once and preserves the originals. Updates retain shared data. Settings changes through KH Studio require Admin unlock. Local Windows Users retain Modify access to the data folder for operation across profiles; this gate does not restrict external file editing. Installed code and machine registration remain protected.
 
 The managed **KH Studio v1** OBS collection and active profile's video/encoder settings are captured into a shared template. Each account gets its own local copy of that managed collection/profile before OBS launches. Personal collections and unrelated streaming-service credentials are not copied or removed. OBS still runs in the signed-in desktop, using the same USB device and display choices. Changes saved by OBS in the managed setup are published while KH Studio runs. An already-running OBS process keeps its loaded configuration until its next launch.

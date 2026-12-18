@@ -21,6 +21,7 @@ import { serviceOwnerId, checkServiceOwner } from './service-owner.mjs';
 import { installedMachine, captureObsTemplate } from './machine-settings.mjs';
 import { stopLegacyController } from './user-integration.mjs';
 import { spawn } from 'node:child_process';
+import { studioStopped } from './studio-stop.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const layouts = JSON.parse(readFileSync(join(root, 'src/layouts.json'), 'utf8'));
@@ -35,7 +36,7 @@ export function createApplication({ store = new ConfigStore(), obs, camera, admi
   const engine = new SwitchingEngine({ obs, camera, store, setup, notify: log });
   const motion = new MotionController(camera, { notify: log });
   const pages = new Map(); let deckSeen = 0, output = {}, lastError = '', setupBusy = false;
-  let configured = JSON.stringify([store.config.obsUrl, store.config.obsPassword]), virtualRetry = 0, virtualError = '', scanBusy = false;
+  let configured = JSON.stringify([store.config.obsUrl, store.config.obsPassword]), virtualRetry = 0, virtualError = '', scanBusy = false, closing = false, closePromise;
   const page = device => pages.get(device) || 'B';
   function key(device, slot, selectedPage) {
     const p = ['A','B'].includes(selectedPage)?selectedPage:page(device), base = layouts[p]?.[slot], override = store.data.buttons[`${p}:${slot}`];
@@ -47,6 +48,7 @@ export function createApplication({ store = new ConfigStore(), obs, camera, admi
     return result;
   }
   async function action({ device = 'dashboard', slot, event = 'down', owner, layout }) {
+    if(closing)throw Error('KH Studio is shutting down');
     if (!/^[0-4],[0-2]$/.test(slot || '')) throw Error('Invalid button position');
     if (!['down','up'].includes(event)) throw Error('Invalid button event');
     const id = `${device}:${owner || slot}`;
@@ -80,8 +82,10 @@ export function createApplication({ store = new ConfigStore(), obs, camera, admi
     if (next !== configured) { configured = next; obs.close(); }
   });
   async function refresh() {
+    if(closing)return;
     try {
       const [current, virtual, collection] = await Promise.all([obs.call('GetCurrentProgramScene'), obs.call('GetVirtualCamStatus'), obs.call('GetSceneCollectionList')]);
+      if(closing)return;
       output = { connected: true, scene: current.currentProgramSceneName, virtualCamera: virtual.outputActive, collection: collection.currentSceneCollectionName };
       if(virtual.outputActive||!store.config.autoVirtualCam)virtualError='';lastError=virtualError;
       if(store.machineObsReady&&!store.config.pendingObsRestore&&output.collection===NAMES.collection)try{captureObsTemplate(store.directory,join(process.env.APPDATA||'','obs-studio'));}catch(error){log('Shared OBS settings: '+error.message);}
@@ -102,7 +106,7 @@ export function createApplication({ store = new ConfigStore(), obs, camera, admi
   const remote=new RemoteServer({store,obs,getState:state,action,
     setPage:async(device,value)=>{await motion.stop('*');pages.set(device,value);},
     stopOwner:owner=>motion.stop(owner),
-    stopAll:async()=>{++engine.generation;await motion.stopAll();},cameraOnly:()=>{if(store.config.pendingObsRestore)throw Error('Restart OBS to finish restoring settings');return engine.cameraOnly();},notify:log});
+    stopAll:async()=>{++engine.generation;await motion.stopAll();},cameraOnly:()=>{if(closing)throw Error('KH Studio is shutting down');if(store.config.pendingObsRestore)throw Error('Restart OBS to finish restoring settings');return engine.cameraOnly();},notify:log});
   async function readBody(req, limit = 12 * 1024 * 1024) {
     let data = ''; for await (const chunk of req) { data += chunk; if (data.length > limit) throw Error('Request too large'); }
     try{return data ? JSON.parse(data) : {};}catch{throw Error('Invalid JSON request');}
@@ -118,6 +122,7 @@ export function createApplication({ store = new ConfigStore(), obs, camera, admi
     if (req.headers.host !== expected || (req.headers.origin && req.headers.origin !== `http://${expected}`) || req.headers['sec-fetch-site'] === 'cross-site') return json(res,403,{error:'Local access only'});
     const url = new URL(req.url, `http://${expected}`);
     try {
+      if(closing&&url.pathname.startsWith('/api/'))return json(res,503,{error:'KH Studio is shutting down'});
       if (req.method === 'GET' && url.pathname === '/api/state') {
         const device = url.searchParams.get('device') || 'dashboard';
         if (device.startsWith('deck-')) deckSeen = Date.now();
@@ -242,14 +247,17 @@ export function createApplication({ store = new ConfigStore(), obs, camera, admi
       if(store.config.remoteEnabled)await remote.start().catch(error=>log('Remote: '+error.message));
       return this;
     },
-    async close() {
-      clearInterval(polling);
-      try { await remote.close();await motion.stop('*'); }
-      finally { obs.close(); server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); }
+    close() {
+      if(closePromise)return closePromise;
+      closing=true;clearInterval(polling);++engine.generation;
+      closePromise=(async()=>{try { await remote.close();await motion.stop('*'); }
+      finally { obs.close(); server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); }})();
+      return closePromise;
     }
   };
 }
 export async function ensureService(port = Number(process.env.KH_STUDIO_PORT) || 19101,{upgrade=false,client=false}={}) {
+  if(client&&studioStopped())throw Error('KH Studio was closed for shutdown. Open KH Studio to use the controls again.');
   if (!Number.isInteger(port) || port < 1024 || port > 65535) throw Error('Invalid local service port');
   const base = `http://127.0.0.1:${port}`,machine=installedMachine();
   const read=async()=>{const response=await fetch(`${base}/api/state`,{signal:AbortSignal.timeout(3500)});if(!response.ok)throw Error(`Port ${port} is already in use`);return response.json();};

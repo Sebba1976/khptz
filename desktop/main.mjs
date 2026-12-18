@@ -5,18 +5,22 @@ import { ensureService } from '../src/app.mjs';
 import { VERSION } from '../src/version.mjs';
 import { initializeMachine, machineRoot, installedMachine, settingsDirectory } from '../src/machine-settings.mjs';
 import { prepareUserIntegration } from '../src/user-integration.mjs';
+import { ConfigStore } from '../src/config.mjs';
+import { shutdownStudio } from '../src/shutdown.mjs';
+import { markStudioStopped, resumeStudio } from '../src/studio-stop.mjs';
 
 const port = Number(process.env.KH_STUDIO_PORT) || 19101;
 const dashboard = `http://127.0.0.1:${port}`;
 const smoke = process.argv.includes('--smoke-test');
 const background = process.argv.includes('--background');
-let window, tray, service, quitting = false, stopped = false;
+const shutdown = process.argv.includes('--shutdown');
+let window, tray, service, startupTask, shutdownTask, quitting = false, stopped = false;
 if(smoke&&process.env.KH_STUDIO_DATA)app.setPath('userData',join(process.env.KH_STUDIO_DATA,'electron-smoke'));
 if(process.argv.includes('--machine-init')){
   try{initializeMachine({root:machineRoot(),installDirectory:dirname(process.execPath),resourcesDirectory:app.getAppPath()});app.exit(0);}catch(error){console.error(error);app.exit(1);}
 }else if (!app.requestSingleInstanceLock()) app.quit();
 else {
-  app.on('second-instance', (_event,argv) => {if(!argv.includes('--background'))showWindow();});
+  app.on('second-instance', (_event,argv) => {if(argv.includes('--shutdown'))closeStudio();else if(!argv.includes('--background'))showWindow();});
   app.on('activate', () => showWindow());
   app.on('window-all-closed', () => { /* Tray keeps the Stream Deck service available. */ });
   app.on('before-quit', event => {
@@ -29,8 +33,10 @@ else {
     })();
   });
   // Do not block Electron's main-module completion on its own ready event.
-  app.whenReady().then(async () => {
+  if(shutdown)app.whenReady().then(closeStudio);
+  else startupTask=app.whenReady().then(async () => {
   try {
+    resumeStudio();
     service = await ensureService(port,{upgrade:!smoke});
     const machine=installedMachine();
     if(machine&&!smoke){await prepareUserIntegration(machine.resourcesDirectory);service ||= await ensureService(port,{upgrade:!smoke});}
@@ -77,7 +83,7 @@ else {
       if(result.windowVisible||!result.trayCreated)throw Error('Startup must keep KH Studio in the notification area');
       if(process.env.KH_SMOKE_FIRST_RUN&&!result.adminPrompt)throw Error('First-run Admin prompt is missing');
       if (process.env.KH_SMOKE_RESULT) writeFileSync(process.env.KH_SMOKE_RESULT,JSON.stringify({...result,electron:process.versions.electron,node:process.versions.node}));
-      app.quit();
+      if(!process.env.KH_SMOKE_KEEP_RUNNING)app.quit();
     }
   } catch(error) {
     console.error(error);
@@ -89,3 +95,15 @@ else {
 }
 function showWindow() { if (window) { if (window.isMinimized()) window.restore(); window.show(); window.focus(); } }
 function showAdmin(){if(window){window.loadURL(dashboard+'/?admin=streamdeck');showWindow();}}
+function closeStudio(){
+  if(shutdownTask)return shutdownTask;
+  shutdownTask=(async()=>{
+    let controller;
+    try{
+      markStudioStopped();await startupTask;
+      controller=service;service=null;
+      await shutdownStudio({stopController:()=>controller?.close(),settings:()=>controller?.store.config||new ConfigStore().config,notify:message=>console.error(message)});
+    }catch(error){console.error(error);dialog.showErrorBox('KH Studio shutdown needs attention',error.message);}
+    finally{try{await(controller||service)?.close();}catch(error){console.error('Service shutdown:',error.message);}service=null;quitting=true;stopped=true;tray?.destroy();app.quit();}
+  })();return shutdownTask;
+}

@@ -37,3 +37,13 @@ Settings schema 2 enables automatic Virtual Camera once while preserving later o
 The user explicitly required continued Git pushes and published releases. The 2026-12-18 publication hold above is superseded: unavailable physical equipment/accounts must be disclosed honestly, but do not independently hold a release whose available checks pass. Updated AGENTS.md and release/acceptance documentation to preserve this instruction for future work. No application logic or user data changed.
 
 The existing feature changes will be merged/pushed to main for the automatic Windows, Android and publication workflow. Publication is complete only after the release and expected downloadable assets are verified. Application migration/rollback remains as documented above.
+
+## 2026-12-19 — Clean shutdown shortcut
+
+Implemented the requested shared desktop shortcut **Close KH Studio and OBS**, installed during fresh installation and updates and removed during uninstall. The --shutdown path forwards to an existing instance or runs without starting either app. It closes the controller, stops OBS outputs with completion polling and requests normal Windows window closure in the current session, checking PID/start time and supporting hidden tray windows. OBS can finish its own save/remux work; a blocked exit is reported rather than force-killed.
+
+Investigation also found that the Stream Deck bridge automatically restarts a missing controller. Added a per-user operational stop marker respected by automatic clients; explicit app launch/sign-in clears it. Pending controller refreshes cannot restart Virtual Camera after close begins. No application settings/profile/security migration is introduced.
+
+Verification: 69 Node tests pass, including a hidden native Windows fixture that records receipt of WM_CLOSE and a process-identity mismatch test. Unit checks cover output ordering/finalization, inactive/repeated cases, error/timeout handling, restart prevention and late-refresh cancellation. Desktop/Admin/PWA/native remote smoke tests pass. Added disposable-CI packaged shutdown/second-instance/deck-restart checks and installer shortcut target/argument/uninstall assertions. CI will run the full Windows and signed Android release workflow on main before publication; actual release/download evidence is available in that workflow and the final task response.
+
+The real user's running OBS process was left untouched during these tests. The specific shutdown warning and third-party OBS plugins were not reproduced directly. Official OBS close-event behavior was checked in its 32.2.2 source: https://github.com/obsproject/obs-studio/blob/32.2.2/frontend/widgets/OBSBasic.cpp. The Markdown log remains authoritative in the absence of the bundled DOCX runtime.

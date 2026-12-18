@@ -16,6 +16,8 @@ Install [OBS Studio](https://obsproject.com/) and [Elgato Stream Deck](https://w
 
 Closing the desktop window keeps the controller running in the system tray. Use the tray or **KH Studio → Quit** to exit. The desktop app and plugin reuse one local service. Stop PTZ movement before installing an update.
 
+Before turning off Windows, use the installed **Close KH Studio and OBS** desktop shortcut. It stops the controller and OBS outputs, lets OBS exit normally and prevents Stream Deck from reopening KH Studio. Open KH Studio again to resume. [Clean shutdown details](docs/STARTUP.md#close-everything-before-turning-off-the-pc).
+
 Other release files: the standalone `.streamDeckPlugin`, fallback `.streamDeckProfile`, portable/source ZIP and `SHA256SUMS.txt`. The portable launcher can use Node.js 24 or Stream Deck's bundled Node runtime. The Windows installer needs neither a separate Node installation nor the portable scripts.
 
 ## Mobile remote with live view

@@ -55,6 +55,7 @@
       "icons/**",
       "tools/displays.ps1",
       "tools/user-integration.ps1",
+      "tools/close-obs.ps1",
       "package.json",
       "release/org.thirlmere.khstudio.streamDeckPlugin",
       "release/org.thirlmere.khstudio.sdPlugin/**",

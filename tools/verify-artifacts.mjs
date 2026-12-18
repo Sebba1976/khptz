@@ -8,6 +8,7 @@ const required=releaseFiles(VERSION);
 const files=readdirSync(dist);
 for(const name of required)assert.ok(files.includes(name),`Missing ${name}`);
 const executable=readFileSync(new URL(`KH-Studio-${VERSION}-Setup.exe`,dist));assert.equal(executable.subarray(0,2).toString(),'MZ');assert.ok(executable.length>1000000,'Installer is unexpectedly small');
+assert.match(readFileSync(new URL('win-unpacked/resources/app/tools/close-obs.ps1',dist),'utf8'),/PostMessage/,'Packaged clean-shutdown helper is missing');
 const manifest=JSON.parse(readFileSync(new URL('../release/org.thirlmere.khstudio.sdPlugin/manifest.json',import.meta.url),'utf8'));
 assert.equal(manifest.Version,VERSION+'.0');
 const sums=readFileSync(new URL('SHA256SUMS.txt',dist),'utf8').trim().split('\n');
