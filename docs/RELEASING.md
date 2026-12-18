@@ -17,11 +17,12 @@ Versions use `major.minor.(base patch + workflow run number)`. Workflow reruns r
 | `KH-Studio-X.Y.Z-Setup.exe` | Windows x64 desktop installer, runtime, tray controller and bundled Stream Deck package |
 | `KH-Studio-Remote-X.Y.Z.apk` | Android remote, release-signed with a persistent update identity |
 | `org.thirlmere.khstudio.streamDeckPlugin` | Direct Elgato plugin installation/update |
-| `KH-Studio-15-Key.streamDeckProfile` | Manual profile-import fallback |
-| `KH-Studio-X.Y.Z-Windows.zip` | Portable launcher/app source with its two runtime modules, excluding build dependencies and user data |
-| `SHA256SUMS.txt` | SHA-256 checksums of all five downloads, including the APK |
+| `KH-Studio-Presets.streamDeckProfile` | Main preset profile import fallback |
+| `KH-Studio-PTZ.streamDeckProfile` | Separate PTZ profile import fallback |
+| `KH-Studio-X.Y.Z-Windows.zip` | Portable launcher/app source with runtime dependencies, excluding build dependencies and user data |
+| `SHA256SUMS.txt` | SHA-256 checksums of all six artifacts, including the APK |
 
-The executable is an NSIS installer built with electron-builder. Installation is per user by default; it adds Start menu/desktop shortcuts. The app's identity and data folder remain stable between releases. Local settings and held-frame data are not shipped or removed during updates. OBS and Stream Deck remain vendor-installed prerequisites. Zoom is connected through OBS Virtual Camera.
+The executable is an all-users NSIS installer built with electron-builder, installed once with administrator approval. It adds Start menu/desktop shortcuts and machine-wide sign-in startup. The app's identity and shared data folder remain stable between releases. User settings and held frames are not shipped or removed during updates. OBS and Stream Deck remain vendor-installed prerequisites. Zoom is connected through OBS Virtual Camera.
 
 ## Build locally
 
@@ -41,7 +42,7 @@ The smoke test opens a hidden packaged window against an isolated service/data d
 
 ## Troubleshooting Actions
 
-The user requires all functionality confirmed before publication. Run the Admin UI smoke check and record required live hardware/provider checks in `DEV_LOG.md` before merging to `main`. Feature-branch workflow dispatch builds candidate Windows and signed Android artifacts without publishing stable. Keep a candidate there when required hardware/accounts are unavailable; do not claim mocks as physical verification. Publication gates are recorded in `../AGENTS.md`.
+The user clarified on 2026-12-19 that each completed update must be committed, pushed and published. Run available tests/smokes and record live hardware/provider checks in `DEV_LOG.md` and the release notes. Unavailable equipment/accounts alone do not hold an otherwise passing release. Merge/push to `main`, monitor Windows/Android/publish jobs, then verify the published installer, APK, profiles, plugin and checksums. Do not stop at a feature-branch artifact. Do not claim mocks as physical verification. Instructions are recorded in `../AGENTS.md`.
 
 - **A test or build fails:** open the failed step's log, fix the source and push. Nothing is released from that failed build.
 - **Publishing is denied:** check repository Actions settings and organization policy. The publish job requests `contents: write`; no personal token is expected.

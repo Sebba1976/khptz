@@ -36,7 +36,7 @@ Every push or merge to **`main`** automatically:
 6. Builds and release-signs the Android remote APK, checks it with Android Lint and verifies its signature.
 7. Publishes a numbered [GitHub release](https://github.com/Sebba1976/khptz/releases) with the Windows installer, Android APK and supporting files.
 
-Pull requests run build checks and retain artifacts without publishing. Manual workflow runs on feature branches also build candidate installers/APKs without stable publication. Failed checks prevent publication. Before merging to `main`, confirm the hardware/provider checks required by the change; see [project verification rules](AGENTS.md). Builds are queued rather than cancelled.
+Pull requests run build checks and retain artifacts without publishing. Manual feature-branch runs can build candidates, but completed updates must also be merged/pushed to `main` and published. Failed checks prevent publication. Record hardware/provider checks that could not be performed in the release notes; unavailable equipment alone does not hold publication. See [project verification rules](AGENTS.md). Builds are queued rather than cancelled.
 
 The base version is in `package.json`. The build adds the workflow run number to its patch component: base `0.1.0` and run `12` produce `0.1.12`. To start a new minor series, change the base to `0.2.0`. The computed version is applied to the desktop app, installer, dashboard, plugin manifest and ZIP within the build checkout; no version-bump commits or personal access-token secrets are needed. GitHub's temporary workflow token publishes the release. See [release maintenance](docs/RELEASING.md).
 

@@ -31,3 +31,9 @@ Use [ACCEPTANCE.md](ACCEPTANCE.md) to complete those checks on the intended equi
 ### Migration and rollback
 
 Settings schema 2 enables automatic Virtual Camera once while preserving later opt-outs. Admin PIN initially 0000, stored as salted scrypt verifier and shared across installed Windows profiles. Full restore can change the Admin PIN and requires OBS restart. Rollback to the prior code removes the Admin gate; preserve shared data and backup archives.
+
+## 2026-12-19 — Publication instruction corrected
+
+The user explicitly required continued Git pushes and published releases. The 2026-12-18 publication hold above is superseded: unavailable physical equipment/accounts must be disclosed honestly, but do not independently hold a release whose available checks pass. Updated AGENTS.md and release/acceptance documentation to preserve this instruction for future work. No application logic or user data changed.
+
+The existing feature changes will be merged/pushed to main for the automatic Windows, Android and publication workflow. Publication is complete only after the release and expected downloadable assets are verified. Application migration/rollback remains as documented above.

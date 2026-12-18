@@ -1,6 +1,6 @@
-# Candidate 0.1.15 hardware acceptance
+# Hardware deployment checks
 
-Automated checks and installed OBS verification passed. Complete these checks on the intended equipment before merging to main/publishing stable. Record results, camera model/firmware and app versions without passwords or PINs. Preserve an existing setup backup first and use an idle test system.
+Automated checks and installed OBS verification passed. Complete these checks on the intended equipment before production use. Record results, camera model/firmware and app versions without passwords or PINs. Per the user's 2026-12-19 clarification, unavailable hardware/accounts are disclosed in release notes and do not independently hold publication. Preserve an existing setup backup first and use an idle test system.
 
 1. Install the candidate with administrator approval. Confirm KH Studio initially stays in the tray. Open its tray icon. On a fresh setup, enter 0000 and follow the guide. On an existing setup, check the saved camera, buttons and sources remain. A configured OBS launch should stay in its tray and start Virtual Camera.
 2. Scan for the intended PTZ camera, or enter its address/credentials if discovery is unavailable. Save/test the connection, discover USB devices/displays and build OBS scenes. Check Program preview is the intended USB feed and Share uses the chosen/highest numbered display.
