@@ -2,6 +2,8 @@
 
 Preserve the existing application, branding and user data. Follow the workspace's parent AGENTS.md when present. Make targeted changes on a feature branch.
 
+Before each update, run `npm run backup:local` to create a dated tracked-source archive under `../Local Backups/`. Keep these local archives outside Git; do not delete older backups. Installed/portable app updates also save a dated full settings backup once per new version under the app data folder's `backups/updates/` directory. Record backup paths and verification in the development log. This is a standing user instruction from 2026-12-19.
+
 The user requires continued commits, pushes and published releases after updates (clarified 2026-12-19). Test the changes, then merge/push to `main`, monitor the automatic release workflow and verify the published downloads before ending the task. Do not stop at a feature branch or candidate build unless the user explicitly requests that. Before publication:
 
 1. Run `npm test`, `npm run smoke:admin`, `npm run smoke:remote`, and `npm run smoke:native-remote`.

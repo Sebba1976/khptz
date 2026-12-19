@@ -18,22 +18,26 @@ import { VERSION } from './version.mjs';
 import { RemoteServer } from './remote.mjs';
 import { installedDeckPlugins } from './streamdeck-info.mjs';
 import { serviceOwnerId, checkServiceOwner } from './service-owner.mjs';
-import { installedMachine, captureObsTemplate } from './machine-settings.mjs';
+import { installedMachine, captureObsTemplate,settingsDirectory } from './machine-settings.mjs';
 import { stopLegacyController } from './user-integration.mjs';
 import { spawn } from 'node:child_process';
 import { studioStopped } from './studio-stop.mjs';
 import {buttonKey} from './button-layout.mjs';
 import {DeckReview} from './deck-review.mjs';
 import {PROFILE_SCHEMA} from './deck-profile.mjs';
+import {AudioRouting,installAudioDriver} from './audio-routing.mjs';
+import {backupBeforeUpdate,backupDirectoryBeforeUpdate} from './update-backup.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const layouts = JSON.parse(readFileSync(join(root, 'src/layouts.json'), 'utf8'));
 const MIME = { '.html':'text/html; charset=utf-8', '.css':'text/css', '.js':'text/javascript', '.png':'image/png', '.svg':'image/svg+xml' };
-export function createApplication({ store = new ConfigStore(), obs, camera, admin, scan = scanCameras, port = 19101 } = {}) {
+export function createApplication({ store, obs, camera, admin, scan = scanCameras, audioOptions, port = 19101 } = {}) {
+  if(!store){const directory=settingsDirectory();backupDirectoryBeforeUpdate(directory);store=new ConfigStore(directory);}else backupBeforeUpdate(store);
   obs ||= new ObsWebSocket(() => store.config);
   camera ||= new CameraApi(() => store.config);
   admin ||= new AdminAuth(store.directory);
   const setup = new ObsSetup(obs, store);
+  const audio=new AudioRouting(obs,store,setup,audioOptions);
   const messages = []; const token = randomBytes(24).toString('hex');
   const log = message => { messages.push({ at: new Date().toISOString(), message }); if (messages.length > 40) messages.shift(); };
   const engine = new SwitchingEngine({ obs, camera, store, setup, notify: log });
@@ -86,7 +90,8 @@ export function createApplication({ store = new ConfigStore(), obs, camera, admi
       if(closing)return;
       output = { connected: true, scene: current.currentProgramSceneName, virtualCamera: virtual.outputActive, collection: collection.currentSceneCollectionName };
       if(virtual.outputActive||!store.config.autoVirtualCam)virtualError='';lastError=virtualError;
-      if(store.machineObsReady&&!store.config.pendingObsRestore&&output.collection===NAMES.collection)try{captureObsTemplate(store.directory,join(process.env.APPDATA||'','obs-studio'));}catch(error){log('Shared OBS settings: '+error.message);}
+      if(!setupBusy&&output.collection===NAMES.collection&&store.config.audioEnabled)await audio.check();
+      if(store.machineObsReady&&!setupBusy&&!store.config.pendingObsRestore&&output.collection===NAMES.collection)try{captureObsTemplate(store.directory,join(process.env.APPDATA||'','obs-studio'),{audioState:await audio.snapshot()});}catch(error){log('Shared OBS settings: '+error.message);}
       if (store.config.setupComplete && !store.config.pendingObsRestore && store.config.autoVirtualCam && output.collection === NAMES.collection && !virtual.outputActive && !setupBusy && Date.now() >= virtualRetry) {
         virtualRetry = Date.now() + 10000;
         try { await engine.ensureVirtualCamera(); output.virtualCamera = Boolean((await obs.call('GetVirtualCamStatus')).outputActive); if(!output.virtualCamera)throw Error('OBS Virtual Camera did not start');virtualError='';lastError=''; }
@@ -99,7 +104,7 @@ export function createApplication({ store = new ConfigStore(), obs, camera, admi
     return { app: 'KH Studio', version: VERSION, ownerId:serviceOwnerId(), backend:process.versions.electron?'desktop':'helper', pid:process.pid, serviceProtocol:2, capabilities:{remote:true,streamDeckProfiles:1,streamDeckPages:2,programPreview:2,remotePin:1,remoteDiscovery:1,adminPin:1,cameraDiscovery:1,backups:1,backgroundStartup:1,sharedSettings:store.directory===installedMachine()?.data?1:0}, token, ...store.publicData(), layouts,
       page: currentPage, keys: Object.fromEntries(Object.keys(layouts.B).map(slot => [slot, key(device,slot,currentPage)])),
       obs: output, lastError, status: engine.status, busy: engine.busy || setupBusy,
-      deckConnected: Date.now() - deckSeen < 5000, streamDeck:installedDeckPlugins(), messages, devices: setup.discovery || null };
+      deckConnected: Date.now() - deckSeen < 5000, streamDeck:installedDeckPlugins(), audio:audio.status, messages, devices: setup.discovery || null };
   }
   const remote=new RemoteServer({store,obs,getState:state,action,
     setPage:async(device,value)=>{await motion.stop('*');pages.set(device,value);},
@@ -111,6 +116,7 @@ export function createApplication({ store = new ConfigStore(), obs, camera, admi
   }
   function json(res, code, data) { res.writeHead(code, { 'Content-Type':'application/json', 'Cache-Control':'no-store' }); res.end(JSON.stringify(data)); }
   const protectedPaths = new Set(['/api/config','/api/button','/api/buttons/swap','/api/discover-obs','/api/prepare-obs','/api/discover','/api/setup','/api/import','/api/remote/config','/api/remote/pairing','/api/remote/revoke','/api/backups/import','/api/cameras/scan','/api/cameras/test','/api/cameras/setting','/api/cameras/save-preset','/api/admin/change-pin','/api/admin/recovery','/api/admin/test-email','/api/streamdeck/install','/api/streamdeck/profile','/api/streamdeck/preview','/api/streamdeck/apply']);
+  for(const path of ['/api/audio/discover','/api/audio/configure','/api/audio/install-driver'])protectedPaths.add(path);
   const idle = () => { if(engine.busy || setupBusy || motion.active.size)throw Error('Wait until controls are idle'); };
   const adminCookie = (res,value='') => res.setHeader('Set-Cookie',`KHAdmin=${value}; HttpOnly; SameSite=Strict; Path=/api; ${value?'Max-Age=1800':'Max-Age=0'}`);
   const server = createServer(async (req,res) => {
@@ -161,6 +167,12 @@ export function createApplication({ store = new ConfigStore(), obs, camera, admi
             idle();setupBusy=true;
             try{if(url.pathname.endsWith('setting')){await camera.setting(data.name,data.value);result={message:'Camera setting sent.'};}else{await camera.savePreset(data.preset);result={message:'Current camera position saved to the selected hardware preset.'};}}
             finally{setupBusy=false;}break;
+          case '/api/audio/discover':result=await audio.discover();break;
+          case '/api/audio/configure':
+            idle();setupBusy=true;
+            try{result=await audio.configure(data);}catch(error){audio.status={...audio.status,ready:false,message:error.message};throw error;}finally{setupBusy=false;}break;
+          case '/api/audio/install-driver':
+            idle();setupBusy=true;try{result=await installAudioDriver();}finally{setupBusy=false;}break;
           case '/api/streamdeck/install':case '/api/streamdeck/profile':
             throw Error('Use Auto Install / Update Plugin / Profile to preview and confirm the change.');
           case '/api/streamdeck/preview':result=deckReview.preview(installedDeckPlugins());break;
@@ -234,7 +246,7 @@ export function createApplication({ store = new ConfigStore(), obs, camera, admi
       if (req.method !== 'GET') return json(res,405,{error:'Method not allowed'});
       let file;
       if (url.pathname === '/') file = join(root,'web/index.html');
-      else if (/^\/(app\.js|admin\.js|deck-manager\.js|remote-setup\.js|style\.css)$/.test(url.pathname)) file = join(root,'web',url.pathname.slice(1));
+      else if (/^\/(app\.js|admin\.js|deck-manager\.js|audio-setup\.js|remote-setup\.js|style\.css)$/.test(url.pathname)) file = join(root,'web',url.pathname.slice(1));
       else if (/^\/icons\/[a-z0-9@-]+\.png$/.test(url.pathname)) file = join(root,url.pathname.slice(1));
       if (!file || !existsSync(file)) return json(res,404,{error:'Not found'});
       res.writeHead(200,{'Content-Type':MIME[extname(file)] || 'application/octet-stream'}); res.end(readFileSync(file));

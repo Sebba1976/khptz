@@ -8,7 +8,7 @@ import {buttonKey,buttonIcons} from './button-layout.mjs';
 export const NAMES = Object.freeze({
   collection: 'KH Studio v1', camera: 'KH Studio - Camera', share: 'KH Studio - Share',
   black: 'KH Studio - Black', freeze: 'KH Studio - Hold',
-  usb: 'KH Studio - USB Camera', display: 'KH Studio - Display', still: 'KH Studio - Still'
+  usb: 'KH Studio - USB Camera', display: 'KH Studio - Display', still: 'KH Studio - Still', microphone:'KH Studio - Microphone'
 });
 export const DEFAULTS = Object.freeze({
   obsUrl: 'ws://127.0.0.1:4455', obsPassword: '', cameraUrl: 'http://192.168.100.88',
@@ -17,7 +17,8 @@ export const DEFAULTS = Object.freeze({
   fadeReturnMs: 400, shareFadeMs: 250, usbDevice: '', displayId: '',
   autoVirtualCam: true, setupComplete: false, pendingObsRestore: false,
   remoteEnabled: false, remotePort: 19102, remoteFps: 2, remoteWidth: 640,
-  deckAutoInstall:true,deckApprovedSchema:0
+  deckAutoInstall:true,deckApprovedSchema:0,
+  audioEnabled:false,audioMicrophoneId:'',audioCableId:'',audioManagedInputs:[]
 });
 const modes = new Set(['noop', 'preset', 'ptz', 'zoom', 'home', 'share', 'black', 'camera', 'layout', 'stop', 'startvirtual']);
 const directions = new Set(['up', 'down', 'left', 'right', 'leftup', 'rightup', 'leftdown', 'rightdown', 'zoomin', 'zoomout']);
@@ -55,7 +56,8 @@ export function validateConfig(patch) {
   const out = {};
   for (const [key, value] of Object.entries(patch)) {
     if (!(key in DEFAULTS)) continue;
-    if (['setupComplete', 'autoVirtualCam', 'remoteEnabled', 'pendingObsRestore','deckAutoInstall'].includes(key)) { out[key] = Boolean(value); continue; }
+    if(key==='audioManagedInputs'){if(!Array.isArray(value)||value.length>100||value.some(name=>typeof name!=='string'||!name||name.length>256))throw Error('Invalid managed audio inputs');out[key]=[...new Set(value)];continue;}
+    if (['setupComplete', 'autoVirtualCam', 'remoteEnabled', 'pendingObsRestore','deckAutoInstall','audioEnabled'].includes(key)) { out[key] = Boolean(value); continue; }
     if(key==='deckApprovedSchema'){if(![0,3].includes(value))throw Error('Invalid Stream Deck profile approval');out[key]=value;continue;}
     if (typeof DEFAULTS[key] === 'number') {
       const n = Number(value);

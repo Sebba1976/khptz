@@ -10,6 +10,7 @@ if not re.fullmatch(r'\d+\.\d+\.\d+', VERSION) or any(int(n) > 65535 for n in VE
 RELEASE = ROOT / 'release'
 PLUGIN = RELEASE / 'org.thirlmere.khstudio.sdPlugin'
 RELEASE.mkdir(exist_ok=True)
+subprocess.run(['python',str(ROOT/'tools/prepare-vbcable.py')],check=True)
 if PLUGIN.exists():
     if PLUGIN.resolve().parent != RELEASE.resolve() or PLUGIN.resolve().name != PLUGIN.name:
         raise SystemExit('Refusing to clean a plugin staging directory outside release/')
@@ -28,6 +29,10 @@ for name in ['property-inspector.html', 'inspector.js']:
 for dependency in ['node-forge','qrcode-generator','nodemailer','fflate']:
     shutil.copytree(ROOT / 'node_modules' / dependency, PLUGIN / 'node_modules' / dependency)
 shutil.copy2(ROOT / 'tools/displays.ps1', PLUGIN / 'tools/displays.ps1')
+for helper in ['audio-devices.ps1','install-vbcable.ps1','close-obs.ps1']:
+    shutil.copy2(ROOT/'tools'/helper,PLUGIN/'tools'/helper)
+(PLUGIN/'assets').mkdir()
+shutil.copy2(ROOT/'assets/VBCABLE_Driver_Pack46.zip',PLUGIN/'assets/VBCABLE_Driver_Pack46.zip')
 (PLUGIN / 'package.json').write_text(json.dumps({
     'name':PACKAGE['name'], 'version':VERSION, 'private':True, 'type':'module', 'dependencies':PACKAGE.get('dependencies',{})
 }, indent=2), encoding='utf-8')
@@ -80,7 +85,7 @@ bundle = RELEASE / f'KH-Studio-{VERSION}-Windows.zip'
 with zipfile.ZipFile(bundle,'w',zipfile.ZIP_DEFLATED) as archive:
     # Whitelist source directories: never include Git data, dependencies or runtime settings.
     sources = []
-    for folder in ['src','web','remote','icons','tools','tests','desktop','docs','android']:
+    for folder in ['src','web','remote','icons','tools','tests','desktop','docs','android','assets']:
         sources.extend(path for path in (ROOT / folder).rglob('*') if path.is_file() and not any(part in ['__pycache__','.gradle','build'] for part in path.relative_to(ROOT).parts) and path.suffix != '.pyc' and path.name != 'local.properties')
     for name in ['README.md','AGENTS.md','CHANGELOG.md','package.json','package-lock.json','property-inspector.html','inspector.js','Start KH Studio.cmd','Install Stream Deck Plugin.cmd']:
         if (ROOT / name).exists(): sources.append(ROOT / name)

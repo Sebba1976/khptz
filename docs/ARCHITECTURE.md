@@ -56,6 +56,8 @@ Zoom also provides a [Plugin SDK for Windows](https://developers.zoom.us/docs/pl
 
 For the requested crossfade, [OBS Virtual Camera](https://obsproject.com/kb/virtual-camera-guide) supplies the composed camera/display picture directly to Zoom's camera selector. This first version therefore needs no Zoom developer credentials. It does not automate native Zoom Share Screen, microphone controls, meeting join or participant management. Native screen sharing and computer audio remain Zoom functions. A later Plugin SDK helper would add native dependencies, app registration and authentication/distribution work; it is not included in this first release.
 
+Audio extension (2026-12-19): the Admin audio panel now routes selected microphone/mixer and OBS media/application audio through the original VB-CABLE driver to Zoom's microphone selector. This uses Core Audio endpoint enumeration, OBS WASAPI input/monitor requests and a normal idle OBS restart to activate the monitor device. It does not need Zoom credentials. Desktop/cable/default captures are excluded from the monitor mix to reduce feedback. Verified live monitor/mute states are included in the shared OBS template before disk autosave, preserving audio setup across Windows accounts. See [AUDIO.md](AUDIO.md) and [dated update backups](UPDATE_BACKUPS.md).
+
 ## PTZ protocol and completion
 
 HTTP paths preserve the previous integration's `ptzctrl.cgi?ptzcmd&...` format: `poscall`, eight movement directions, `home`, `ptzstop`, `zoomin`, `zoomout`, `zoomstop`. Credentials are used only in response to Basic/Digest MD5 challenges. HTTP requests have timeouts and reject redirects. Continuous-motion starts and stops are serialized per axis, with ownership, a maximum hold interval, and stop retries.

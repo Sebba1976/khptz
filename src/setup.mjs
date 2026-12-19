@@ -115,9 +115,10 @@ export class ObsSetup {
       await this.obs.call('SetSceneSceneTransitionOverride', { sceneName, transitionName: null, transitionDuration: null });
     }
     const blackItems = await this.obs.call('GetSceneItemList', { sceneName: NAMES.black });
-    if (blackItems.sceneItems.length) throw Error('KH Studio - Black must be empty. Remove its sources and rerun setup.');
+    if (blackItems.sceneItems.some(item=>item.sourceName!==NAMES.microphone)) throw Error('KH Studio - Black must have no visual sources. Remove its visual sources and rerun setup.');
     const specials = await this.obs.call('GetSpecialInputs');
-    // Audio stays in Zoom. Avoid an unexpected desktop/microphone mix in this collection.
+    // The audio setup panel controls the dedicated microphone. Avoid an
+    // unexpected global desktop/microphone mix during video-only setup.
     for (const inputName of Object.values(specials).filter(x => typeof x === 'string' && x)) await this.obs.call('SetInputMute', { inputName, inputMuted: true });
     await this.obs.call('SetInputMute', { inputName: NAMES.usb, inputMuted: true });
     await this.obs.call('SetCurrentProgramScene', { sceneName: NAMES.camera });

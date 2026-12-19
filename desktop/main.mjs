@@ -11,6 +11,7 @@ import { markStudioStopped, resumeStudio } from '../src/studio-stop.mjs';
 import {installedDeckPlugins} from '../src/streamdeck-info.mjs';
 import {approvedProfileFile,automaticDeckAllowed} from '../src/deck-review.mjs';
 import {PROFILE_SCHEMA} from '../src/deck-profile.mjs';
+import {backupDirectoryBeforeUpdate} from '../src/update-backup.mjs';
 
 const port = Number(process.env.KH_STUDIO_PORT) || 19101;
 const dashboard = `http://127.0.0.1:${port}`;
@@ -20,7 +21,7 @@ const shutdown = process.argv.includes('--shutdown');
 let window, tray, service, startupTask, shutdownTask, quitting = false, stopped = false;
 if(smoke&&process.env.KH_STUDIO_DATA)app.setPath('userData',join(process.env.KH_STUDIO_DATA,'electron-smoke'));
 if(process.argv.includes('--machine-init')){
-  try{initializeMachine({root:machineRoot(),installDirectory:dirname(process.execPath),resourcesDirectory:app.getAppPath()});app.exit(0);}catch(error){console.error(error);app.exit(1);}
+  try{const data=initializeMachine({root:machineRoot(),installDirectory:dirname(process.execPath),resourcesDirectory:app.getAppPath()});backupDirectoryBeforeUpdate(data);app.exit(0);}catch(error){console.error(error);app.exit(1);}
 }else if (!app.requestSingleInstanceLock()) app.quit();
 else {
   app.on('second-instance', (_event,argv) => {if(argv.includes('--shutdown'))closeStudio();else if(!argv.includes('--background'))showWindow();});
@@ -58,7 +59,7 @@ else {
       backgroundColor:'#101820', show:false, icon:file('icons','plugin.png'),
       webPreferences:{nodeIntegration:false,contextIsolation:true,sandbox:true,devTools:!app.isPackaged,backgroundThrottling:!smoke}
     });
-    window.webContents.setWindowOpenHandler(() => ({action:'deny'}));
+    window.webContents.setWindowOpenHandler(({url}) => {if(['https://vb-audio.com/Services/licensing.htm','https://vb-audio.com/Cable/'].includes(url))shell.openExternal(url);return {action:'deny'};});
     window.webContents.on('will-navigate',(event,url) => { if (new URL(url).origin !== dashboard) event.preventDefault(); });
     window.webContents.session.setPermissionRequestHandler((_contents,_permission,callback) => callback(false));
     window.on('close',event => { if (!quitting && !smoke) {event.preventDefault();window.hide();} });

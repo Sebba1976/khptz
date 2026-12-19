@@ -43,6 +43,8 @@ The smoke test opens a hidden packaged window against an isolated service/data d
 
 The user clarified on 2026-12-19 that each completed update must be committed, pushed and published. Run available tests/smokes and record live hardware/provider checks in `DEV_LOG.md` and the release notes. Unavailable equipment/accounts alone do not hold an otherwise passing release. Merge/push to `main`, monitor Windows/Android/publish jobs, then verify the published installer, APK, profiles, plugin and checksums. Do not stop at a feature-branch artifact. Do not claim mocks as physical verification. Instructions are recorded in `../AGENTS.md`.
 
+Before each development update, run `npm run backup:local`; retain the dated archive under `../Local Backups/` outside Git. Runtime updates also create a dated full-settings backup once per new version, as described in [UPDATE_BACKUPS.md](UPDATE_BACKUPS.md). The build includes the original verified VB-CABLE package; preserve vendor attribution/licensing and do not replace its pinned hash without inspecting the new original package and signature. CI verifies Authenticode without installing an audio driver.
+
 - **A test or build fails:** open the failed step's log, fix the source and push. Nothing is released from that failed build.
 - **Publishing is denied:** check repository Actions settings and organization policy. The publish job requests `contents: write`; no personal token is expected.
 - **Rerun after a transient download failure:** rerun the failed jobs from Actions. The version stays the same; uploads use `--clobber` if the release already exists.

@@ -21,10 +21,17 @@ export function initializeMachine({root,installDirectory,resourcesDirectory,lega
   return data;
 }
 
-export function captureObsTemplate(data,obsRoot){
+export function captureObsTemplate(data,obsRoot,{audioState={}}={}){
   const sceneDirectory=join(obsRoot,'basic','scenes');if(!existsSync(sceneDirectory))return false;
   let scene;for(const name of readdirSync(sceneDirectory)){if(!name.endsWith('.json'))continue;try{const value=JSON.parse(readFileSync(join(sceneDirectory,name),'utf8'));if(value.name==='KH Studio v1'){scene=value;break;}}catch{}}
   if(!scene)return false;
+  // Audio RPC changes can precede OBS's disk save. Overlay verified live states
+  // in the shared copy only, preserving all unrelated sources and the OBS file.
+  for(const source of [...(scene.sources||[]),...Object.values(scene).filter(value=>value&&typeof value==='object'&&!Array.isArray(value)&&value.name)]){
+    const state=audioState[source.name];if(!state)continue;
+    if([0,1,2].includes(state.monitoring_type))source.monitoring_type=state.monitoring_type;
+    if(typeof state.muted==='boolean')source.muted=state.muted;
+  }
   const user=existsSync(join(obsRoot,'user.ini'))?readFileSync(join(obsRoot,'user.ini'),'utf8'):'';
   const global=existsSync(join(obsRoot,'global.ini'))?readFileSync(join(obsRoot,'global.ini'),'utf8'):'';
   const profileDir=iniValue(user,'Basic','ProfileDir')||iniValue(global,'Basic','ProfileDir');

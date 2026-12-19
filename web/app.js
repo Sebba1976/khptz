@@ -4,6 +4,7 @@ const $ = id => document.getElementById(id);
 let state, editSlot, editPage, customIcon, showingPreview = true, previewBusy = false, toastTimer;
 let editIcon,editOriginalMode,editOriginalDirection,editOriginalPreset;
 let suppressClickUntil=0;
+const audioStatus=document.createElement('p');audioStatus.id='audioRouteStatus';audioStatus.className='hint';$('outputDescription').after(audioStatus);
 const pressed = new Map();
 const configFields = ['cameraUrl','obsUrl','cameraUsername','transitionMode','presetHoldMs','fadeBlackMs','fadeReturnMs','shareFadeMs','panSpeed','tiltSpeed','zoomSpeed','autoVirtualCam'];
 function toast(message, error = false) { clearTimeout(toastTimer); $('toast').textContent = message; $('toast').classList.toggle('error',error); $('toast').hidden = false; toastTimer = setTimeout(() => $('toast').hidden = true, error ? 12000 : 6000); }
@@ -27,6 +28,7 @@ function render() {
   $('deckHelp').textContent=!installed||installed.version!==`${state.version}.0`||state.config.deckApprovedSchema!==3 ? 'Open Stream Deck → Auto Install / Update Plugin / Profile to preview the two-page profile, or keep your current setup.' : 'Use the KH Studio profile: Presets is page 1, PTZ is page 2. Switch changes pages. In Edit buttons, drag one key onto another to swap them.';
   setConnection('virtualStatus',state.obs.virtualCamera ? 'Virtual Camera on' : 'Virtual Camera off',state.obs.virtualCamera);
   $('operation').textContent = state.status;
+  audioStatus.textContent=state.audio?.enabled?(state.obs.connected?state.audio.message:'OBS audio is offline. Reconnect OBS.'):'For OBS audio in Zoom, open Admin → OBS audio → Zoom.';
   $('currentScene').textContent = state.obs.scene?.replace('KH Studio - ','') || 'Waiting for OBS';
   $('outputDescription').textContent = state.lastError || (state.obs.connected ? (state.obs.collection === 'KH Studio v1' ? 'OBS Program → OBS Virtual Camera → Zoom' : `Active collection: ${state.obs.collection}. Select KH Studio v1 to use the controller.`) : 'Open setup to connect OBS.');
   $('pageTitle').textContent = state.page === 'B' ? 'Presets & presentation' : 'Find your frame';

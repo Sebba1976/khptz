@@ -31,6 +31,11 @@ try {
     if($studioCloseLink.IconLocation -notlike '*\icons\shutdown.ico*' -or -not (Test-Path -LiteralPath (Join-Path $studioInstallDirectory 'resources\app\icons\shutdown.ico'))){throw 'The shutdown shortcut is not using its separate red icon.'}
     $studioStartup = (Get-ItemProperty -LiteralPath $studioRunKey -Name 'KH Studio').'KH Studio'
     if ($studioStartup -ne ('"' + $studioExecutable + '" --background')) { throw "Incorrect all-users startup command: $studioStartup" }
+    $studioSharedData=Join-Path $env:ProgramData 'KH Studio\data'
+    $studioBackupMarker=Get-Content -LiteralPath (Join-Path $studioSharedData 'update-version.json') -Raw | ConvertFrom-Json
+    if($studioBackupMarker.version -ne $studioPackage.version){throw 'Installation did not record the version backup.'}
+    $studioUpdateBackups=@(Get-ChildItem -LiteralPath (Join-Path $studioSharedData 'backups\updates') -Filter '*.zip')
+    if($studioUpdateBackups.Count -ne 1 -or $studioUpdateBackups[0].Name -notmatch '\d{4}-\d{2}-\d{2}T'){throw 'Expected one dated pre-update settings archive.'}
     $env:KH_INSTALLED_EXE = $studioExecutable
     & node (Join-Path $PSScriptRoot 'smoke-desktop.mjs') --installed --background
     if ($LASTEXITCODE -ne 0) { throw 'Installed background/tray smoke test failed.' }
@@ -49,6 +54,7 @@ try {
         $studioRemaining = (Get-ItemProperty -LiteralPath $studioRunKey -Name 'KH Studio' -ErrorAction SilentlyContinue).'KH Studio'
         if ($studioRemaining) { throw 'Uninstall left the all-users startup registration behind.' }
         if (-not (Test-Path -LiteralPath $studioSentinel)) { throw 'Uninstall removed per-user settings.' }
+        if(-not (Test-Path -LiteralPath $studioUpdateBackups[0].FullName)){throw 'Uninstall removed the dated update backup.'}
         Write-Host 'PASS uninstall removes machine startup and preserves per-user settings'
     }
 }

@@ -19,7 +19,7 @@ The PIN gate protects KH Studio operations. Windows administrators, direct file 
 1. Open the tray controller and enter the initial/existing Admin PIN.
 2. Connect USB video and Ethernet control. Scan/select a camera or manually enter its address and credentials. Save and test sends a read-only device query.
 3. Prepare/launch OBS, discover USB cameras/displays, choose sources and build scenes. Stop OBS outputs before building. Share defaults to the highest numbered screen.
-4. Verify Program preview/Virtual Camera. Select **OBS Virtual Camera** once in Zoom video settings; keep audio in Zoom.
+4. Verify Program preview/Virtual Camera. Select **OBS Virtual Camera** once in Zoom video settings; use **OBS audio → Zoom** below to configure VB-CABLE and choose **CABLE Output** as the Zoom microphone. See [audio setup](AUDIO.md).
 
 Run the guide again from Admin. Existing connection and transition controls remain in **Setup & connections**, behind the PIN.
 
@@ -33,10 +33,16 @@ Position the camera normally, then save its current position in Admin. Confirm o
 
 References: [PTZOptics HTTP API](https://docs.ptzoptics.com/resources/http-api/), [image query](https://docs.ptzoptics.com/resources/http-api/query/get-image-config/), [device query](https://docs.ptzoptics.com/resources/http-api/query/get-device-config/), [preset commands](https://docs.ptzoptics.com/resources/http-api/movement/preset-commands-get-preset-command/). Controls use documented `post_image_value` and `ptzcmd&posset` commands.
 
+## OBS audio → Zoom
+
+Install the included VB-CABLE driver (Windows administrator approval/reboot), scan/select the microphone or mixer and configure audio. Applying restarts idle OBS to activate its monitor device. Recording/streaming/replay must be stopped. Choose CABLE Output once as the Zoom microphone and keep Zoom playback on normal speakers/headphones. Desktop loopback and cable captures are excluded. [Detailed setup and vendor licensing](AUDIO.md).
+
 ## Backup and restore
 
 - **Full program settings:** connections, buttons/icons, hashed Admin/pairing PINs, SMTP credentials, paired sessions, certificates, held frames and captured KH OBS collection/profile. Contains credentials: store securely. Unrelated OBS/Elgato profiles and OBS streaming-service credentials are excluded.
 - **Stream Deck profiles & icons only:** one native KH profile containing Presets and PTZ pages, action metadata and default/uploaded icons. Excludes connections, PINs and mail settings. Older one-page KH profile imports remain supported.
+
+Every new app version also saves a dated local full-settings archive under `backups/updates/`. These contain credentials and are retained; see [dated backups](UPDATE_BACKUPS.md). Manual export filenames include UTC date/time.
 
 Import the matching ZIP type and select the replacement confirmation. Validation happens before writing; a `backups/before-import-*.zip` rollback archive is saved first. Full restore replaces managed optional settings, removing remote identity/session files absent in the backup. Legacy full archives without an Admin verifier retain current Admin settings. Native KH profiles exported by this version can be imported as deck backups. Legacy button JSON remains supported in the sidebar.
 

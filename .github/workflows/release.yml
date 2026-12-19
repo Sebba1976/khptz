@@ -60,6 +60,8 @@ jobs:
         run: node tools/verify-deck-approval.mjs
       - name: Verify release files and checksums
         run: node tools/verify-artifacts.mjs
+      - name: Verify bundled VB-CABLE installer signature without changing audio drivers
+        run: ./tools/install-vbcable.ps1 -Package ./assets/VBCABLE_Driver_Pack46.zip -VerifyOnly
       - name: Verify legacy upgrade, real standard-user sharing and uninstall cleanup
         run: ./tools/verify-install.ps1
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

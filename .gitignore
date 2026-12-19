@@ -14,6 +14,7 @@ settings.json
 frames/
 icons/app.ico
 icons/shutdown.ico
+assets/VBCABLE_Driver_Pack46.zip
 *.pfx
 *.p12
 *.jks
