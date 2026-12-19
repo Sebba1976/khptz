@@ -5,6 +5,7 @@ import {fileURLToPath} from 'node:url';
 import {randomUUID,X509Certificate,createPrivateKey} from 'node:crypto';
 import {validateConfig,validateKey,DEFAULTS} from './config.mjs';
 import {validateAdminSettings} from './admin-auth.mjs';
+import {unifiedProfile} from './deck-profile.mjs';
 const root=fileURLToPath(new URL('../',import.meta.url));
 const layouts=JSON.parse(readFileSync(join(root,'src','layouts.json'),'utf8'));
 const LIMIT=64*1024*1024;
@@ -26,7 +27,7 @@ function readArchive(bytes){
 export function createBackup(store,kind){
   if(!['full','deck'].includes(kind))throw Error('Choose full settings or Stream Deck/icons');
   const files={'KH-Studio-backup.json':strToU8(JSON.stringify({app:'KH Studio',version:1,kind,createdAt:new Date().toISOString(),buttons:store.data.buttons}))};
-  for(const layout of ['B','A'])files[`profiles/KH-Studio-${layout==='B'?'Presets':'PTZ'}.streamDeckProfile`]=nativeProfile(layout,store.data.buttons);
+  files['profiles/KH-Studio.streamDeckProfile']=unifiedProfile(store.data.buttons);
   for(const name of readdirSync(join(root,'icons')))if(/^[a-z0-9@-]+\.png$/.test(name))files['icons/default/'+name]=new Uint8Array(readFileSync(join(root,'icons',name)));
   for(const [id,key]of Object.entries(store.data.buttons))if(key.customIcon)files['icons/custom/'+id.replace(':','-').replace(',','-')+'.png']=new Uint8Array(Buffer.from(key.customIcon.split(',')[1],'base64'));
   if(kind==='full'){
@@ -44,7 +45,9 @@ export function inspectBackup(bytes,expectedKind){
     if(expectedKind!=='deck')throw Error('This is not a full KH Studio settings backup');
     const entry=Object.keys(files).find(name=>/\.sdProfile\/manifest\.json$/.test(name));if(!entry)throw Error('Use a KH Studio backup ZIP or native KH profile');
     const profile=parseJson(files[entry]),buttons={};
-    for(const [slot,action]of Object.entries(profile.Actions||{})){const layout=action.Settings?.layout;if(action.UUID!=='org.thirlmere.khstudio.control'||!['A','B'].includes(layout)||!action.Settings?.khStudioKey)throw Error('This profile does not contain KH Studio action settings');buttons[`${layout}:${slot}`]=action.Settings.khStudioKey;}
+    const pages=['2.0','3.0'].includes(profile.Version)?Object.entries(files).filter(([name])=>/\.sdProfile\/Profiles\/[^/]+\/manifest\.json$/.test(name)).map(([,bytes])=>parseJson(bytes)):[profile];
+    for(const page of pages)for(const [slot,action]of Object.entries(page.Actions||page.Controllers?.find(controller=>controller.Type==='Keypad')?.Actions||{})){const layout=action.Settings?.layout;if(action.UUID!=='org.thirlmere.khstudio.control'||!['A','B'].includes(layout)||!action.Settings?.khStudioKey)throw Error('This profile does not contain KH Studio action settings');buttons[`${layout}:${slot}`]=action.Settings.khStudioKey;}
+    if(!Object.keys(buttons).length)throw Error('No KH Studio actions in this profile');
     return {kind:'deck',partial:true,buttons:validateButtons(buttons),files:{}};
   }
   const manifest=parseJson(files['KH-Studio-backup.json']);

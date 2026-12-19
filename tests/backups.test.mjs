@@ -20,7 +20,7 @@ test('full backup restores program settings, hashed PINs, remote identities, act
 });
 test('deck archive contains both native profiles and icons but excludes connection and security data',t=>{
   const store=temporaryStore(t);store.update({cameraPassword:'SECRET'});new AdminAuth(store.directory);store.button('A','1,0',{mode:'ptz',direction:'up',title:'Tilt',customIcon:PNG});
-  const bytes=createBackup(store,'deck'),files=unzipSync(bytes);assert.ok(files['profiles/KH-Studio-Presets.streamDeckProfile']);assert.ok(files['profiles/KH-Studio-PTZ.streamDeckProfile']);assert.ok(Object.keys(files).some(x=>x.startsWith('icons/custom/')));assert.ok(!Object.keys(files).some(x=>x.startsWith('settings/')));
+  const bytes=createBackup(store,'deck'),files=unzipSync(bytes);assert.ok(files['profiles/KH-Studio.streamDeckProfile']);assert.ok(Object.keys(files).some(x=>x.startsWith('icons/custom/')));assert.ok(!Object.keys(files).some(x=>x.startsWith('settings/')));
   const other=temporaryStore(t);other.update({cameraPassword:'keep'});applyBackup(other,inspectBackup(bytes,'deck'));assert.equal(other.config.cameraPassword,'keep');assert.equal(other.data.buttons['A:1,0'].title,'Tilt');assert.throws(()=>inspectBackup(bytes,'full'),/does not match/);
   const native=inspectBackup(nativeProfile('A',store.data.buttons),'deck');assert.equal(native.buttons['A:1,0'].title,'Tilt');assert.equal(native.buttons['A:1,0'].customIcon,PNG);
   other.button('B','0,0',{mode:'preset',preset:1,title:'Preserve other page'});applyBackup(other,native);assert.equal(other.data.buttons['B:0,0'].title,'Preserve other page');

@@ -22,6 +22,6 @@ try{
   const plugin=join(process.env.APPDATA,'Elgato','StreamDeck','Plugins','org.thirlmere.khstudio.sdPlugin');
   for(let i=0;i<100&&!existsSync(join(plugin,'manifest.json'));i++){if(desktop.exitCode!==null)throw Error(diagnostics);await new Promise(r=>setTimeout(r,200));}
   assert.equal(JSON.parse(readFileSync(join(plugin,'manifest.json'),'utf8')).Version,VERSION+'.0');
-  for(const name of ['Presets','PTZ'])assert.ok(existsSync(join(plugin,`KH Studio - ${name}.streamDeckProfile`)));
+  assert.ok(existsSync(join(plugin,'KH Studio.streamDeckProfile')));const manifest=JSON.parse(readFileSync(join(plugin,'manifest.json'),'utf8'));assert.equal(manifest.Profiles.length,1);assert.equal(manifest.Profiles[0].AutoInstall,false);
   console.log('PASS real installed upgrade from a running v0.1.7-style helper, shared settings and per-user Stream Deck deployment');
 }catch(error){console.error(diagnostics);throw error;}finally{desktop?.kill();legacy.kill();await new Promise(r=>setTimeout(r,1000));}

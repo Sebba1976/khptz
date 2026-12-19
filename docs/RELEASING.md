@@ -17,8 +17,7 @@ Versions use `major.minor.(base patch + workflow run number)`. Workflow reruns r
 | `KH-Studio-X.Y.Z-Setup.exe` | Windows x64 desktop installer, runtime, tray controller and bundled Stream Deck package |
 | `KH-Studio-Remote-X.Y.Z.apk` | Android remote, release-signed with a persistent update identity |
 | `org.thirlmere.khstudio.streamDeckPlugin` | Direct Elgato plugin installation/update |
-| `KH-Studio-Presets.streamDeckProfile` | Main preset profile import fallback |
-| `KH-Studio-PTZ.streamDeckProfile` | Separate PTZ profile import fallback |
+| `KH-Studio.streamDeckProfile` | Single profile with Presets and PTZ pages, import fallback |
 | `KH-Studio-X.Y.Z-Windows.zip` | Portable launcher/app source with runtime dependencies, excluding build dependencies and user data |
 | `SHA256SUMS.txt` | SHA-256 checksums of all six artifacts, including the APK |
 

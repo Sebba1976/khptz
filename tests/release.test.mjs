@@ -17,8 +17,8 @@ test('missing or malformed workflow numbers cannot create misleading releases',(
 });
 test('GitHub asset names remain unchanged when uploaded, so checksum filenames match',()=>{
   const files=releaseFiles('0.1.9');
-  assert.equal(files.length,5);assert.equal(new Set(files).size,5);
+  assert.equal(files.length,4);assert.equal(new Set(files).size,4);
   for(const file of files)assert.match(file,/^[A-Za-z0-9._-]+$/);
-  assert.ok(files.includes('KH-Studio-Presets.streamDeckProfile'));
-  assert.ok(files.includes('KH-Studio-PTZ.streamDeckProfile'));
+  assert.ok(files.includes('KH-Studio.streamDeckProfile'));
+
 });

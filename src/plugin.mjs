@@ -2,7 +2,7 @@ import { ensureService } from './app.mjs';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PROFILE_NAMES } from './streamdeck-info.mjs';
+import { PROFILE_NAME,PROFILE_SCHEMA } from './deck-profile.mjs';
 import { checkServiceOwner } from './service-owner.mjs';
 
 const root=join(dirname(fileURLToPath(import.meta.url)),'..');
@@ -29,8 +29,8 @@ async function getState(device,layout){
 }
 async function post(path,data,token){const response=await fetch(`${BASE}/api/${path}`,{method:'POST',headers:{'Content-Type':'application/json','X-KH-Token':token},body:JSON.stringify(data)});const result=await response.json();if(!response.ok)throw Error(result.error||'KH Studio request failed');return result;}
 function image(key){if(key.customIcon)return key.customIcon;const icon=/^[a-z0-9-]+$/.test(key.icon||'')?key.icon:'blank';if(!icons.has(icon))icons.set(icon,'data:image/png;base64,'+readFileSync(join(root,'icons',icon+'.png')).toString('base64'));return icons.get(icon);}
-function switchProfile(rawDevice,layout){send('switchToProfile',{context:args['-pluginUUID'],device:rawDevice,payload:{profile:PROFILE_NAMES[layout],page:0}});}
-function markProfilesReady(){if(globalSettings.profileSchema===2)return;globalSettings={...globalSettings,profileSchema:2};send('setGlobalSettings',{context:args['-pluginUUID'],payload:globalSettings});}
+function switchPage(rawDevice,layout){send('switchToProfile',{context:args['-pluginUUID'],device:rawDevice,payload:{profile:PROFILE_NAME,page:layout==='B'?0:1}});}
+function markProfilesReady(){if(globalSettings.profileSchema===PROFILE_SCHEMA)return;globalSettings={...globalSettings,profileSchema:PROFILE_SCHEMA};send('setGlobalSettings',{context:args['-pluginUUID'],payload:globalSettings});}
 async function render(){
   if(rendering){renderAgain=true;return;}
   rendering=true;
@@ -52,24 +52,25 @@ async function release(item,context){const state=await getState(item.device,item
 async function handle(m){
   if(m.event==='didReceiveGlobalSettings'){
     globalSettings=m.payload?.settings||{};
-    if(globalSettings.profileSchema!==2)for(const device of registration.devices||[])if(device.type===0)switchProfile(device.id,'B');
   }else if(m.event==='willAppear'){
     const coords=m.payload?.coordinates;if(!coords)return;
     const settings=m.payload?.settings||{},layout=['A','B'].includes(settings.layout)?settings.layout:undefined;
-    const item={device:`deck-${m.device}`,rawDevice:m.device,slot:`${coords.column},${coords.row}`,layout};visible.set(m.context,item);
+    const item={device:`deck-${m.device}`,rawDevice:m.device,slot:`${coords.column},${coords.row}`,layout,profileSchema:settings.profileSchema};visible.set(m.context,item);
     if(layout){markProfilesReady();const state=await getState(item.device,layout);await post('page',{device:item.device,page:layout},state.token);}
     await render();
   }else if(m.event==='willDisappear'){
     const item=visible.get(m.context);visible.delete(m.context);if(item)await release(item,m.context);
   }else if(m.event==='didReceiveSettings'){
-    const item=visible.get(m.context);if(item){const layout=m.payload?.settings?.layout;item.layout=['A','B'].includes(layout)?layout:undefined;item.signature=null;await render();}
+    const item=visible.get(m.context);if(item){const settings=m.payload?.settings||{},layout=settings.layout;item.layout=['A','B'].includes(layout)?layout:undefined;item.profileSchema=settings.profileSchema;item.signature=null;await render();}
   }else if(m.event==='titleParametersDidChange'||m.event==='systemDidWakeUp'){
     for(const item of visible.values())item.signature=null;await render();
   }else if(m.event==='keyDown'||m.event==='keyUp'){
     const item=visible.get(m.context);if(!item)return;
     const state=await getState(item.device,item.layout);
     if(m.event==='keyDown'&&state.keys[item.slot]?.mode==='layout'){
-      const target=state.page==='B'?'A':'B';await release(item,m.context);await post('page',{device:item.device,page:target},state.token);switchProfile(item.rawDevice,target);
+      const target=state.page==='B'?'A':'B';await release(item,m.context);await post('page',{device:item.device,page:target},state.token);
+      if(item.profileSchema===PROFILE_SCHEMA)switchPage(item.rawDevice,target);
+      else for(const current of visible.values())if(current.device===item.device){current.layout=target;current.signature=null;}
     }else await post('action',{device:item.device,layout:item.layout,slot:item.slot,event:m.event==='keyDown'?'down':'up',owner:m.context},state.token);
     await render();
   }else if(m.event==='sendToPlugin'&&m.payload?.command==='open'){
@@ -80,7 +81,7 @@ async function handle(m){
 }
 function connect(){
   deck=new WebSocket(`ws://127.0.0.1:${args['-port']}`);
-  deck.onopen=()=>{send(args['-registerEvent']||'registerPlugin',{uuid:args['-pluginUUID']});send('getGlobalSettings',{context:args['-pluginUUID']});log('KH Studio two-profile bridge connected');};
+  deck.onopen=()=>{send(args['-registerEvent']||'registerPlugin',{uuid:args['-pluginUUID']});send('getGlobalSettings',{context:args['-pluginUUID']});log('KH Studio single-profile / two-page bridge connected');};
   deck.onmessage=event=>{let m;try{m=JSON.parse(event.data);}catch{return;}const result=(m.context?(contextQueues.get(m.context)||Promise.resolve()).catch(()=>{}):Promise.resolve()).then(()=>handle(m));if(m.context)contextQueues.set(m.context,result);result.catch(error=>{report(error);if(m.context)send('showAlert',{context:m.context});});};
   deck.onclose=()=>{for(const[context,item]of visible)release(item,context).catch(()=>{});visible.clear();if(!stopping)setTimeout(connect,2000);};deck.onerror=()=>{};
 }

@@ -2,6 +2,8 @@ import { initializeRemoteManager } from './remote-setup.js';
 import { initializeAdmin } from './admin.js';
 const $ = id => document.getElementById(id);
 let state, editSlot, editPage, customIcon, showingPreview = true, previewBusy = false, toastTimer;
+let editIcon,editOriginalMode,editOriginalDirection,editOriginalPreset;
+let suppressClickUntil=0;
 const pressed = new Map();
 const configFields = ['cameraUrl','obsUrl','cameraUsername','transitionMode','presetHoldMs','fadeBlackMs','fadeReturnMs','shareFadeMs','panSpeed','tiltSpeed','zoomSpeed','autoVirtualCam'];
 function toast(message, error = false) { clearTimeout(toastTimer); $('toast').textContent = message; $('toast').classList.toggle('error',error); $('toast').hidden = false; toastTimer = setTimeout(() => $('toast').hidden = true, error ? 12000 : 6000); }
@@ -22,7 +24,7 @@ function render() {
   setConnection('obsStatus',state.obs.connected ? 'OBS connected' : 'OBS offline',state.obs.connected);
   setConnection('deckStatus','Stream Deck',state.deckConnected);
   const installed=state.streamDeck?.current;
-  $('deckHelp').textContent=!installed ? 'Install the KH Studio plugin from the Stream Deck menu. The older KH Camera / OBS plugin does not receive these settings.' : installed.version !== `${state.version}.0` ? 'Update the Stream Deck plugin from the app menu to match this app.' : 'Use KH Studio - Presets or KH Studio - PTZ. Edits sync to their matching profile.';
+  $('deckHelp').textContent=!installed||installed.version!==`${state.version}.0`||state.config.deckApprovedSchema!==3 ? 'Open Stream Deck → Auto Install / Update Plugin / Profile to preview the two-page profile, or keep your current setup.' : 'Use the KH Studio profile: Presets is page 1, PTZ is page 2. Switch changes pages. In Edit buttons, drag one key onto another to swap them.';
   setConnection('virtualStatus',state.obs.virtualCamera ? 'Virtual Camera on' : 'Virtual Camera off',state.obs.virtualCamera);
   $('operation').textContent = state.status;
   $('currentScene').textContent = state.obs.scene?.replace('KH Studio - ','') || 'Waiting for OBS';
@@ -38,6 +40,12 @@ function render() {
       button.className = `key${key.mode === 'noop' ? ' blank' : ''}${$('editMode').checked ? ' editable' : ''}`;
       button.type = 'button'; button.title = key.title || 'Unused button'; button.setAttribute('aria-label',key.title || `Unused button ${col+1}, ${row+1}`);
       const img = document.createElement('img'); img.src = key.customIcon || `/icons/${key.icon || 'blank'}.png`; img.alt=''; button.append(img);
+      img.draggable=false;button.draggable=$('editMode').checked;
+      button.addEventListener('dragstart',event=>{if(!$('editMode').checked){event.preventDefault();return;}releaseAll();event.dataTransfer.setData('application/x-kh-button',JSON.stringify({page:state.page,slot}));event.dataTransfer.effectAllowed='move';button.classList.add('dragging');});
+      button.addEventListener('dragover',event=>{if($('editMode').checked&&event.dataTransfer.types.includes('application/x-kh-button')){event.preventDefault();event.dataTransfer.dropEffect='move';button.classList.add('drop-target');}});
+      button.addEventListener('dragleave',()=>button.classList.remove('drop-target'));
+      button.addEventListener('dragend',()=>{button.classList.remove('dragging');document.querySelectorAll('.drop-target').forEach(item=>item.classList.remove('drop-target'));suppressClickUntil=performance.now()+300;});
+      button.addEventListener('drop',event=>{event.preventDefault();button.classList.remove('drop-target');suppressClickUntil=performance.now()+300;if(!$('editMode').checked)return;let source;try{source=JSON.parse(event.dataTransfer.getData('application/x-kh-button'));}catch{return;}const page=state.page;if(source.page!==page||source.slot===slot)return;run(async()=>{if(!await admin.ensure())return;releaseAll();await api('buttons/swap',{page,from:source.slot,to:slot});$('editMode').checked=true;},'Buttons swapped, including actions and images.');});
       const title = document.createElement('span'); title.textContent = key.title || ''; button.append(title);
       button.addEventListener('pointerdown',event => {
         if (event.button !== 0 || $('editMode').checked) return;
@@ -47,7 +55,7 @@ function render() {
       });
       const release = event => releaseOwner(`pointer-${event.pointerId}`);
       button.addEventListener('pointerup',release); button.addEventListener('pointercancel',release); button.addEventListener('lostpointercapture',release);
-      button.addEventListener('click',event => { if ($('editMode').checked) openEditor(slot); else if (event.detail === 0) {
+      button.addEventListener('click',event => { if(performance.now()<suppressClickUntil)return;if ($('editMode').checked) openEditor(slot); else if (event.detail === 0) {
         if (['ptz','zoom'].includes(key.mode)) { toast('Use pointer press and hold for movement'); return; }
         run(() => api('action',{slot}));
       } });
@@ -103,13 +111,14 @@ $('editMode').onchange=() => run(async() => { releaseAll();const requested=$('ed
 async function openEditor(slot) {
   if(!await admin.ensure())return;
   editSlot=slot; editPage=state.page; const key=state.keys[slot]; customIcon=key.customIcon || '';
+  editIcon=key.icon;editOriginalMode=key.mode;editOriginalDirection=key.direction||'up';editOriginalPreset=key.preset||1;
   $('editorPosition').textContent=`EDIT ${state.page === 'B' ? 'PRESETS' : 'PTZ'} · COLUMN ${Number(slot[0])+1}, ROW ${Number(slot[2])+1}`;
   $('keyMode').value=key.mode; $('keyTitle').value=key.title || ''; $('keyPreset').value=key.preset || 1;
   $('keyHold').value=key.holdMs || ''; $('keyTransition').value=key.transitionMode || ''; $('keyDirection').value=key.direction || 'up';
   $('keyImage').value=''; $('keyImagePreview').src=customIcon || `/icons/${key.icon || 'blank'}.png`; $('editor').showModal();
 }
 $('cancelEdit').onclick=() => $('editor').close();
-$('clearImage').onclick=() => { customIcon=''; $('keyImagePreview').src=`/icons/${state.layouts[editPage][editSlot].icon}.png`; };
+$('clearImage').onclick=() => { customIcon='';editIcon=undefined; $('keyImagePreview').src=`/icons/${state.layouts[editPage][editSlot].icon}.png`; };
 $('keyImage').onchange=async event => {
   const file=event.target.files[0]; if(!file)return;
   if(file.size>8*1024*1024)return toast('Use an image smaller than 8 MB',true);
@@ -122,7 +131,7 @@ $('keyImage').onchange=async event => {
 };
 $('keyForm').onsubmit=event => {
   event.preventDefault(); const value={mode:$('keyMode').value,title:$('keyTitle').value,preset:Number($('keyPreset').value),direction:$('keyDirection').value,
-    ...($('keyHold').value?{holdMs:Number($('keyHold').value)}:{}),...($('keyTransition').value?{transitionMode:$('keyTransition').value}:{}),...(customIcon?{customIcon}:{})};
+    ...($('keyHold').value?{holdMs:Number($('keyHold').value)}:{}),...($('keyTransition').value?{transitionMode:$('keyTransition').value}:{}),...(customIcon?{customIcon}:{}),...(editIcon&&$('keyMode').value===editOriginalMode&&$('keyDirection').value===editOriginalDirection&&Number($('keyPreset').value)===editOriginalPreset?{icon:editIcon}:{})};
   run(async () => { await api('button',{page:editPage,slot:editSlot,value}); $('editor').close(); },'Button saved');
 };
 $('resetButton').onclick=() => run(async () => { await api('button',{page:editPage,slot:editSlot,value:null}); $('editor').close(); },'Button restored');
@@ -155,7 +164,7 @@ try {
   preview();
   const query=new URLSearchParams(location.search);
   if(['A','B'].includes(query.get('page'))) { await api('page',{page:query.get('page')}); await refresh(); }
-  if(query.has('admin'))await admin.open();
+  if(query.has('admin')){await admin.open();if(query.get('admin')==='update')await admin.reviewDeck();}
   else if(/^[0-4],[0-2]$/.test(query.get('slot') || '')) { if(await admin.ensure()){$('editMode').checked=true; render(); await openEditor(query.get('slot'));} }
   // Keep page loading and the tray startup independent of waiting for a person.
   else if(!state.config.setupComplete)admin.startWizard().catch(error=>toast(error.message,true));

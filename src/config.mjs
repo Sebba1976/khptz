@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { homedir } from 'node:os';
 import { EventEmitter } from 'node:events';
 import { settingsDirectory } from './machine-settings.mjs';
+import {buttonKey,buttonIcons} from './button-layout.mjs';
 
 export const NAMES = Object.freeze({
   collection: 'KH Studio v1', camera: 'KH Studio - Camera', share: 'KH Studio - Share',
@@ -15,7 +16,8 @@ export const DEFAULTS = Object.freeze({
   transitionMode: 'freeze', presetHoldMs: 3000, fadeBlackMs: 250,
   fadeReturnMs: 400, shareFadeMs: 250, usbDevice: '', displayId: '',
   autoVirtualCam: true, setupComplete: false, pendingObsRestore: false,
-  remoteEnabled: false, remotePort: 19102, remoteFps: 2, remoteWidth: 640
+  remoteEnabled: false, remotePort: 19102, remoteFps: 2, remoteWidth: 640,
+  deckAutoInstall:true,deckApprovedSchema:0
 });
 const modes = new Set(['noop', 'preset', 'ptz', 'zoom', 'home', 'share', 'black', 'camera', 'layout', 'stop', 'startvirtual']);
 const directions = new Set(['up', 'down', 'left', 'right', 'leftup', 'rightup', 'leftdown', 'rightdown', 'zoomin', 'zoomout']);
@@ -25,6 +27,7 @@ export function validateKey(value) {
   if (!modes.has(value.mode)) throw Error('Choose a valid button action');
   out.mode = value.mode;
   out.title = String(value.title ?? '').slice(0, 40);
+  if(value.icon!==undefined){if(typeof value.icon!=='string'||!buttonIcons.has(value.icon))throw Error('Invalid button icon');out.icon=value.icon;}
   if (value.direction !== undefined) {
     if (!directions.has(value.direction)) throw Error('Invalid movement direction');
     out.direction = value.direction;
@@ -52,7 +55,8 @@ export function validateConfig(patch) {
   const out = {};
   for (const [key, value] of Object.entries(patch)) {
     if (!(key in DEFAULTS)) continue;
-    if (['setupComplete', 'autoVirtualCam', 'remoteEnabled', 'pendingObsRestore'].includes(key)) { out[key] = Boolean(value); continue; }
+    if (['setupComplete', 'autoVirtualCam', 'remoteEnabled', 'pendingObsRestore','deckAutoInstall'].includes(key)) { out[key] = Boolean(value); continue; }
+    if(key==='deckApprovedSchema'){if(![0,3].includes(value))throw Error('Invalid Stream Deck profile approval');out[key]=value;continue;}
     if (typeof DEFAULTS[key] === 'number') {
       const n = Number(value);
       const limits = { panSpeed: [1,20], tiltSpeed: [1,15], zoomSpeed: [0,7], presetHoldMs: [250,60000], remotePort:[1024,65534], remoteFps:[0.5,5], remoteWidth:[320,1280] }[key] || [50,10000];
@@ -100,6 +104,12 @@ export class ConfigStore extends EventEmitter {
     if (!/^[AB]:[0-4],[0-2]$/.test(key)) throw Error('Invalid button slot');
     if (value === null) delete this.data.buttons[key]; else this.data.buttons[key] = validateKey(value);
     this.save();
+  }
+  swapButtons(page,from,to){
+    if(!['A','B'].includes(page)||![from,to].every(slot=>/^[0-4],[0-2]$/.test(slot||'')))throw Error('Invalid button position');
+    if(from===to)return;
+    const first=validateKey(buttonKey(page,from,this.data.buttons)),second=validateKey(buttonKey(page,to,this.data.buttons));
+    this.data.buttons[`${page}:${from}`]=second;this.data.buttons[`${page}:${to}`]=first;this.save();
   }
   publicData() {
     const { obsPassword, cameraPassword, ...config } = this.config;

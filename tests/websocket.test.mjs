@@ -35,8 +35,8 @@ test('Stream Deck bridge registers, renders both layouts, recalls presets, and s
   let stderr='';child.stderr.on('data',data=>stderr+=data);t.after(async()=>{child.kill();await new Promise(resolve=>child.once('exit',resolve));assert.equal(stderr,'');});
   await until(()=>events.some(m=>m.event==='registerPlugin'));
   deck.send({event:'didReceiveGlobalSettings',payload:{settings:{}}});
-  await until(()=>events.some(m=>m.event==='switchToProfile'&&m.payload.profile==='KH Studio - Presets'));
-  const appear=layout=>{for(const [col,row]of [[0,0],[1,0],[4,2]])deck.send({event:'willAppear',device:'test',context:`ctx${col}${row}`,payload:{coordinates:{column:col,row},settings:{layout}}});};
+  await new Promise(resolve=>setTimeout(resolve,50));assert.ok(!events.some(m=>m.event==='switchToProfile'),'Existing profiles must not be switched before approval');
+  const appear=layout=>{for(const [col,row]of [[0,0],[1,0],[4,2]])deck.send({event:'willAppear',device:'test',context:`ctx${col}${row}`,payload:{coordinates:{column:col,row},settings:{layout,profileSchema:3}}});};
   const disappear=()=>{for(const context of ['ctx00','ctx10','ctx42'])deck.send({event:'willDisappear',context});};
   appear('B');
   await until(()=>events.some(m=>m.event==='setTitle'&&m.context==='ctx00'&&m.payload.title==='Wide'));
@@ -49,7 +49,7 @@ test('Stream Deck bridge registers, renders both layouts, recalls presets, and s
   await until(()=>events.some(m=>m.event==='setTitle'&&m.context==='ctx00'&&m.payload.title==='Updated Wide'));
   assert.ok(events.some(m=>m.event==='setImage'&&m.context==='ctx00'&&m.payload.image===PNG));
   deck.send({event:'keyDown',context:'ctx42'});
-  await until(()=>events.some(m=>m.event==='switchToProfile'&&m.payload.profile==='KH Studio - PTZ'&&m.device==='test'&&m.context==='org.thirlmere.khstudio'));
+  await until(()=>events.some(m=>m.event==='switchToProfile'&&m.payload.profile==='KH Studio'&&m.payload.page===1&&m.device==='test'&&m.context==='org.thirlmere.khstudio'));
   disappear();appear('A');
   await until(()=>events.some(m=>m.event==='setTitle'&&m.context==='ctx10'&&m.payload.title==='Up'));
   await save('A','Tilt left');
@@ -61,9 +61,14 @@ test('Stream Deck bridge registers, renders both layouts, recalls presets, and s
   assert.ok(url.includes('slot=0%2C0'));assert.ok(url.includes('page=A'));
   const offset=events.length;
   deck.send({event:'keyDown',context:'ctx42'});
-  await until(()=>events.slice(offset).some(m=>m.event==='switchToProfile'&&m.payload.profile==='KH Studio - Presets'));
+  await until(()=>events.slice(offset).some(m=>m.event==='switchToProfile'&&m.payload.profile==='KH Studio'&&m.payload.page===0));
   disappear();appear('B');
   await until(()=>events.slice(offset).some(m=>m.event==='setTitle'&&m.context==='ctx00'&&m.payload.title==='Updated Wide'));
   assert.equal((await app.state('deck-test','A')).keys['0,0'].title,'Tilt left');
   assert.equal((await app.state('deck-test','B')).keys['0,0'].title,'Updated Wide');
+  const legacyOffset=events.length;disappear();
+  for(const [col,row]of [[0,0],[1,0],[4,2]])deck.send({event:'willAppear',device:'test',context:`ctx${col}${row}`,payload:{coordinates:{column:col,row},settings:{layout:'B'}}});
+  await until(()=>events.slice(legacyOffset).some(m=>m.event==='setTitle'&&m.context==='ctx00'&&m.payload.title==='Updated Wide'));
+  deck.send({event:'keyDown',context:'ctx42'});await until(()=>events.slice(legacyOffset).some(m=>m.event==='setTitle'&&m.context==='ctx10'&&m.payload.title==='Up'));
+  assert.ok(!events.slice(legacyOffset).some(m=>m.event==='switchToProfile'),'Kept legacy layouts must switch virtually without an unapproved profile import');
 });

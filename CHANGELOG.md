@@ -31,3 +31,15 @@ Changed: desktop/installer.nsh creates/removes the shared desktop shortcut; desk
 Verification: 69 tests pass, including native hidden-window WM_CLOSE, output finalization, timeout/error handling and restart prevention. Desktop/Admin/PWA/native remote smoke checks pass. The release workflow additionally runs the packaged shutdown flow and actual installer shortcut checks before publishing. Real user OBS plugins and the reported OS-shutdown error are not directly reproduced; no force termination is used.
 
 Data/rollback: no settings schema or profile migration. A per-user operational stop marker is cleared by explicit app launch/sign-in startup. Camera/OBS/button/security data remains intact. Roll back by installing the previous release if needed; normal app launch resumes the controller and existing settings remain preserved.
+
+## 2026-12-19 — Single Stream Deck profile, preview approval and button rearrangement
+
+Request: investigate the separate Presets/PTZ profiles; restore one profile with two pages; add Auto Install / Update Plugin / Profile with preview/confirm/keep; drag buttons to rearrange; distinguish the shutdown shortcut in red.
+
+Finding: v0.1.6 (f26f43e) introduced the two flat profiles; v0.1.5 had one flat profile with virtual page switching. The new native profile has real Presets/PTZ pages and SDK page navigation under one profile name.
+
+Files/rationale: new button-layout/deck-profile/deck-review modules centralize resolved keys, native two-page archives and expiring approval. Plugin, build, backup and release tooling now use one profile. Desktop/user-integration gates existing-plugin updates on approval, backs up KH profile directories and preserves unrelated data. App/config/API/UI support Admin-authorized swaps, current-layout preview and automatic-update preference. web/deck-manager.js renders both proposed pages with confirm/keep. Installer and icons/shutdown.png give only the close shortcut a red icon. Tests/CI exercise migration and preserve old profile import compatibility. Setup/admin/startup/release docs describe migration.
+
+Verification: 73 Node tests pass; Admin UI verifies drag swap, preview/keep/confirm plus PIN/recovery/setup. PWA and native remote smoke checks pass. Final packaged checks and Windows/Android publication evidence are recorded in docs/DEV_LOG.md and the release workflow. Physical Stream Deck import/key operation and intended camera/Zoom/mail-provider checks remain unavailable; fixtures are not reported as hardware tests.
+
+Migration/rollback: shared connections, security and button assignments remain intact. Existing plugin/profile files stay until approval; approval adds the one-profile/two-page format and backs up existing KH files. Later automatic updates can be disabled. Legacy one-page imports remain supported. Reinstall the previous release and restore the retained Elgato backup if rolling back profile format; preserve shared application data. Markdown development log remains authoritative without the document runtime.

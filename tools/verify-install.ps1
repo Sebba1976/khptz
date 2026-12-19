@@ -28,6 +28,7 @@ try {
     $studioShell=New-Object -ComObject WScript.Shell
     $studioCloseLink=$studioShell.CreateShortcut($studioCloseShortcut)
     if($studioCloseLink.TargetPath -ne $studioExecutable -or $studioCloseLink.Arguments -ne '--shutdown'){throw 'Shutdown shortcut does not target the installed clean-shutdown command.'}
+    if($studioCloseLink.IconLocation -notlike '*\icons\shutdown.ico*' -or -not (Test-Path -LiteralPath (Join-Path $studioInstallDirectory 'resources\app\icons\shutdown.ico'))){throw 'The shutdown shortcut is not using its separate red icon.'}
     $studioStartup = (Get-ItemProperty -LiteralPath $studioRunKey -Name 'KH Studio').'KH Studio'
     if ($studioStartup -ne ('"' + $studioExecutable + '" --background')) { throw "Incorrect all-users startup command: $studioStartup" }
     $env:KH_INSTALLED_EXE = $studioExecutable

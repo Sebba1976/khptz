@@ -1,4 +1,4 @@
-param([ValidateSet('Bootstrap','StopController')]$Mode='Bootstrap',[string]$InstallDirectory,[int]$Port=19101)
+param([ValidateSet('Bootstrap','StopController')]$Mode='Bootstrap',[string]$InstallDirectory,[int]$Port=19101,[string]$ApprovedProfile)
 $ErrorActionPreference='Stop'
 $sessionId=(Get-Process -Id $PID).SessionId
 function Get-KhNode($process) {
@@ -29,12 +29,25 @@ $pluginRoot=Join-Path $env:APPDATA 'Elgato\StreamDeck\Plugins'
 $target=Join-Path $pluginRoot 'org.thirlmere.khstudio.sdPlugin'
 $legacy=Join-Path $pluginRoot 'org.thirlmere.khptz.sdPlugin'
 $installedVersion='';try{$installedVersion=(Get-Content -LiteralPath (Join-Path $target 'manifest.json') -Raw | ConvertFrom-Json).Version}catch{}
-$needsUpdate=$installedVersion -ne $version -or -not (Test-Path -LiteralPath (Join-Path $target 'KH Studio - PTZ.streamDeckProfile')) -or (Test-Path -LiteralPath $legacy)
+$needsUpdate=$ApprovedProfile -or $installedVersion -ne $version -or -not (Test-Path -LiteralPath (Join-Path $target 'KH Studio.streamDeckProfile')) -or (Test-Path -LiteralPath $legacy)
 if(-not $needsUpdate){exit 0}
+if($ApprovedProfile -and -not (Test-Path -LiteralPath $ApprovedProfile -PathType Leaf)){throw 'The approved profile is missing. Preview it again.'}
 $deck=Get-CimInstance Win32_Process -Filter "Name='StreamDeck.exe'" | Where-Object SessionId -eq $sessionId | Select-Object -First 1
 $deckExe=if($deck){$deck.ExecutablePath}else{Join-Path $env:ProgramFiles 'Elgato\StreamDeck\StreamDeck.exe'}
 # Only the current session's Stream Deck and its KH plugins are restarted.
 if($deck){Stop-Process -Id $deck.ProcessId;Start-Sleep -Milliseconds 500}
+# Preserve existing KH profile directories before deploying an approved change.
+foreach($format in @('ProfilesV2','ProfilesV3')){
+    $profiles=Join-Path (Split-Path -Parent $pluginRoot) $format
+    if(Test-Path -LiteralPath $profiles){foreach($folder in (Get-ChildItem -LiteralPath $profiles -Directory -Filter '*.sdProfile' -Recurse)){
+        try{$profileName=(Get-Content -LiteralPath (Join-Path $folder.FullName 'manifest.json') -Raw | ConvertFrom-Json).Name}catch{continue}
+        if($profileName -in @('KH Studio','KH Studio - Presets','KH Studio - PTZ','KH Studio - 15 Key')){
+            $backup=Join-Path (Split-Path -Parent $pluginRoot) ('KH Studio Backups\'+[DateTime]::UtcNow.Ticks+'\'+$format)
+            New-Item -ItemType Directory -Path $backup -Force | Out-Null
+            Copy-Item -LiteralPath $folder.FullName -Destination $backup -Recurse
+        }
+    }}
+}
 Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Where-Object { $_.SessionId -eq $sessionId -and $_.CommandLine -match '[\\/]org\.thirlmere\.kh(ptz|studio)\.sdPlugin[\\/]' } | ForEach-Object {Stop-Process -Id $_.ProcessId -ErrorAction SilentlyContinue}
 New-Item -ItemType Directory -Path $pluginRoot -Force | Out-Null
 foreach($folder in @($target,$legacy)) {
@@ -43,4 +56,10 @@ foreach($folder in @($target,$legacy)) {
     }
 }
 Copy-Item -LiteralPath $source -Destination $target -Recurse
+if($ApprovedProfile){
+    Copy-Item -LiteralPath $ApprovedProfile -Destination (Join-Path $target 'KH Studio.streamDeckProfile') -Force
+    $approvedManifest=Get-Content -LiteralPath (Join-Path $target 'manifest.json') -Raw | ConvertFrom-Json
+    $approvedManifest.Profiles[0].AutoInstall=$true
+    [IO.File]::WriteAllText((Join-Path $target 'manifest.json'),($approvedManifest | ConvertTo-Json -Depth 20),[Text.UTF8Encoding]::new($false))
+}
 if(Test-Path -LiteralPath $deckExe){Start-Process -FilePath $deckExe -ArgumentList '--runinbk' -WindowStyle Hidden}

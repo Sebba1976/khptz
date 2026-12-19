@@ -8,6 +8,9 @@ import { prepareUserIntegration } from '../src/user-integration.mjs';
 import { ConfigStore } from '../src/config.mjs';
 import { shutdownStudio } from '../src/shutdown.mjs';
 import { markStudioStopped, resumeStudio } from '../src/studio-stop.mjs';
+import {installedDeckPlugins} from '../src/streamdeck-info.mjs';
+import {approvedProfileFile,automaticDeckAllowed} from '../src/deck-review.mjs';
+import {PROFILE_SCHEMA} from '../src/deck-profile.mjs';
 
 const port = Number(process.env.KH_STUDIO_PORT) || 19101;
 const dashboard = `http://127.0.0.1:${port}`;
@@ -39,16 +42,14 @@ else {
     resumeStudio();
     service = await ensureService(port,{upgrade:!smoke});
     const machine=installedMachine();
-    if(machine&&!smoke){await prepareUserIntegration(machine.resourcesDirectory);service ||= await ensureService(port,{upgrade:!smoke});}
-    const file = (...parts) => join(app.getAppPath(), ...parts);
-    async function installPlugin() {
-      const path = file('release','org.thirlmere.khstudio.streamDeckPlugin');
-      if (!existsSync(path)) return dialog.showErrorBox('Plugin package missing', 'Run npm run build before opening the development desktop app.');
-      const error = await shell.openPath(path); if (error) dialog.showErrorBox('Stream Deck',error);
+    if(machine&&!smoke&&service&&automaticDeckAllowed(service.store.config,installedDeckPlugins())){
+      const profilePath=service.store.config.deckApprovedSchema===PROFILE_SCHEMA?approvedProfileFile(service.store):undefined;
+      await prepareUserIntegration(machine.resourcesDirectory,{profilePath});service ||= await ensureService(port,{upgrade:!smoke});
     }
+    const file = (...parts) => join(app.getAppPath(), ...parts);
     Menu.setApplicationMenu(Menu.buildFromTemplate([
       { label:'KH Studio',submenu:[{label:'Show controller',click:showWindow},{label:'Open settings folder',click:()=>shell.openPath(service?.store.directory || settingsDirectory())},{type:'separator'},{label:'Quit KH Studio',click:()=>app.quit()}]},
-      { label:'Stream Deck',submenu:[{label:'Manage plugin / profiles (Admin)',click:showAdmin}]},
+      { label:'Stream Deck',submenu:[{label:'Auto Install / Update Plugin / Profile…',click:()=>showAdmin('update')},{label:'Manage settings (Admin)',click:()=>showAdmin()}]},
       { label:'View',submenu:[{role:'reload'},{role:'resetZoom'},{role:'zoomIn'},{role:'zoomOut'},{role:'togglefullscreen'}]},
       { label:'Help',submenu:[{label:'Download releases',click:()=>shell.openExternal('https://github.com/Sebba1976/khptz/releases')},{label:'Setup guide',click:()=>shell.openExternal('https://github.com/Sebba1976/khptz/blob/main/docs/SETUP.md')},{label:`Version ${VERSION}`,enabled:false}]}
     ]));
@@ -64,12 +65,12 @@ else {
     {
       tray = new Tray(nativeImage.createFromPath(file('icons','plugin.png')).resize({width:24,height:24}));
       tray.setToolTip(`KH Studio ${VERSION}`);
-      tray.setContextMenu(Menu.buildFromTemplate([{label:'Open KH Studio',click:showWindow},{label:'Stream Deck settings (Admin)',click:showAdmin},{type:'separator'},{label:'Quit',click:()=>app.quit()}]));
+      tray.setContextMenu(Menu.buildFromTemplate([{label:'Open KH Studio',click:showWindow},{label:'Stream Deck settings (Admin)',click:()=>showAdmin()},{type:'separator'},{label:'Quit',click:()=>app.quit()}]));
       tray.on('double-click',showWindow);
       tray.on('click',showWindow);
     }
     await window.loadURL(dashboard);
-    service?.server.on('streamdeck-package',name=>{if(name==='plugin')installPlugin();else shell.openPath(file('release',`KH Studio - ${name}.streamDeckProfile`)).then(error=>{if(error)dialog.showErrorBox('Stream Deck',error);});});
+    service?.server.on('streamdeck-apply',done=>prepareUserIntegration(machine?.resourcesDirectory||app.getAppPath(),{profilePath:approvedProfileFile(service.store)}).then(()=>done(),done));
     if(!smoke&&service&&!service.store.config.setupComplete){tray.displayBalloon({title:'Welcome to KH Studio',content:'Open KH Studio from this tray icon to run guided camera and OBS setup. Initial Admin PIN: 0000.'});tray.on('balloon-click',showWindow);}
     if (smoke) {
       let result;
@@ -94,7 +95,7 @@ else {
   });
 }
 function showWindow() { if (window) { if (window.isMinimized()) window.restore(); window.show(); window.focus(); } }
-function showAdmin(){if(window){window.loadURL(dashboard+'/?admin=streamdeck');showWindow();}}
+function showAdmin(section='streamdeck'){if(window){window.loadURL(dashboard+'/?admin='+section);showWindow();}}
 function closeStudio(){
   if(shutdownTask)return shutdownTask;
   shutdownTask=(async()=>{

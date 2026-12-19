@@ -56,6 +56,8 @@ jobs:
         run: npm run smoke:desktop -- --packaged --first-run
       - name: Verify packaged clean-shutdown command and Stream Deck restart prevention
         run: node tools/smoke-shutdown.mjs
+      - name: Verify preview-approved profile deployment preserves existing layouts
+        run: node tools/verify-deck-approval.mjs
       - name: Verify release files and checksums
         run: node tools/verify-artifacts.mjs
       - name: Verify legacy upgrade, real standard-user sharing and uninstall cleanup

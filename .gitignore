@@ -13,6 +13,7 @@ Thumbs.db
 settings.json
 frames/
 icons/app.ico
+icons/shutdown.ico
 *.pfx
 *.p12
 *.jks

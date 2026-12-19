@@ -1,5 +1,11 @@
 Download **KH-Studio-*-Setup.exe** for the all-users Windows installer and **KH-Studio-Remote-*.apk** for the signed Android remote.
 
+Stream Deck now uses **one KH Studio profile with two pages**, Presets and PTZ. Switch navigates within that profile. History confirms the separate profiles were introduced in v0.1.6. Use **Stream Deck → Auto Install / Update Plugin / Profile** to unlock Admin, preview both pages with your current assignments and confirm the migration, or keep the existing plugin/profile. Existing KH profile files are backed up before deployment; no buttons are reset. Later automatic startup updates can be disabled in Admin.
+
+In **Edit buttons** mode, drag a button onto another to swap their positions, including actions, preset numbers, timings, labels and uploaded artwork. The installed **Close KH Studio and OBS** shortcut now has a red icon; the normal app icon stays blue.
+
+New verification covers two-page archives/imports, same-profile SDK navigation, legacy page fallback, protected drag swaps, preview/keep/confirm and stale-preview rejection. Windows CI verifies approved deployment/backup using disposable Elgato data. Physical Stream Deck import/navigation remains unperformed on the intended device; SDK protocol and archive checks are automated fixtures.
+
 New: the installer adds **Close KH Studio and OBS** to every user's desktop. Click it after use, wait for both apps to exit, then shut down Windows. It finishes active OBS outputs, requests a normal OBS exit and prevents the Stream Deck bridge from restarting KH Studio. Open KH Studio again (or sign in normally) to resume. It works when the apps are already closed, preserves settings and never force-kills OBS. OBS dialogs or a blocked exit are reported for attention before powering off.
 
 Shutdown verification covers output ordering/finalization, cancellation of Virtual Camera polling, restart prevention, and a real hidden Windows test window receiving a normal close request. CI also exercises the packaged command and verifies shortcut installation/removal. The user's specific OBS plugins and Windows shutdown error have not been reproduced directly; a blocked OBS exit remains visible rather than being reported as a successful close.
@@ -14,6 +20,6 @@ Admin includes full program backup/import and separate Stream Deck profiles/icon
 
 Existing shared settings and both Stream Deck layouts are preserved across Windows users. Install once with admin approval, then use one signed-in operator session at a time. Stream Deck management is in Admin. OBS Studio and Elgato Stream Deck remain separate prerequisites. The remote APK/PWA uses the same LAN and its own pairing PIN.
 
-Supporting files include the plugin, two fallback profiles, portable/source ZIP and SHA256 checksums. The Windows installer is unsigned; the Android APK retains the existing release signing identity. Follow the setup guide to verify the intended USB/PTZ device, physical controls and Zoom picture before production use.
+Supporting files include the plugin, one two-page fallback profile, portable/source ZIP and SHA256 checksums. The Windows installer is unsigned; the Android APK retains the existing release signing identity. Follow the setup guide to verify the intended USB/PTZ device, physical controls and Zoom picture before production use.
 
 Verification: automated integration/security tests, desktop/remote UI smoke checks, Windows installer/upgrade/standard-user checks, and signed Android lint/build/signature checks run before publication. Automatic Virtual Camera and Program preview were also verified against installed OBS 32.2.2. The intended physical PTZ camera settings/preset saves, physical Stream Deck keys, recovery through the user's real email provider, and a Zoom participant view were unavailable for live verification. Those deployment checks remain documented without being presented as tested.

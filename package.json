@@ -59,8 +59,7 @@
       "package.json",
       "release/org.thirlmere.khstudio.streamDeckPlugin",
       "release/org.thirlmere.khstudio.sdPlugin/**",
-      "release/KH Studio - Presets.streamDeckProfile",
-      "release/KH Studio - PTZ.streamDeckProfile",
+      "release/KH Studio.streamDeckProfile",
       "!node_modules/.cache/**"
     ],
     "win": {

@@ -36,7 +36,7 @@ References: [PTZOptics HTTP API](https://docs.ptzoptics.com/resources/http-api/)
 ## Backup and restore
 
 - **Full program settings:** connections, buttons/icons, hashed Admin/pairing PINs, SMTP credentials, paired sessions, certificates, held frames and captured KH OBS collection/profile. Contains credentials: store securely. Unrelated OBS/Elgato profiles and OBS streaming-service credentials are excluded.
-- **Stream Deck profiles & icons only:** both native KH profiles, action metadata and default/uploaded icons. Excludes connections, PINs and mail settings.
+- **Stream Deck profiles & icons only:** one native KH profile containing Presets and PTZ pages, action metadata and default/uploaded icons. Excludes connections, PINs and mail settings. Older one-page KH profile imports remain supported.
 
 Import the matching ZIP type and select the replacement confirmation. Validation happens before writing; a `backups/before-import-*.zip` rollback archive is saved first. Full restore replaces managed optional settings, removing remote identity/session files absent in the backup. Legacy full archives without an Admin verifier retain current Admin settings. Native KH profiles exported by this version can be imported as deck backups. Legacy button JSON remains supported in the sidebar.
 

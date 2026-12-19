@@ -24,7 +24,7 @@
     Abort "KH Studio could not enable shared settings for standard users."
   ${EndIf}
   WriteRegStr HKLM "${KH_STARTUP_KEY}" "KH Studio" '"$INSTDIR\${APP_EXECUTABLE_FILENAME}" --background'
-  CreateShortCut "$DESKTOP\Close KH Studio and OBS.lnk" "$INSTDIR\${APP_EXECUTABLE_FILENAME}" "--shutdown" "$INSTDIR\${APP_EXECUTABLE_FILENAME}" 0 SW_SHOWNORMAL "" "Close KH Studio and OBS cleanly before shutting down Windows"
+  CreateShortCut "$DESKTOP\Close KH Studio and OBS.lnk" "$INSTDIR\${APP_EXECUTABLE_FILENAME}" "--shutdown" "$INSTDIR\resources\app\icons\shutdown.ico" 0 SW_SHOWNORMAL "" "Close KH Studio and OBS cleanly before shutting down Windows"
 !macroend
 
 !macro customUnInstall

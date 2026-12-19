@@ -22,6 +22,9 @@ import { installedMachine, captureObsTemplate } from './machine-settings.mjs';
 import { stopLegacyController } from './user-integration.mjs';
 import { spawn } from 'node:child_process';
 import { studioStopped } from './studio-stop.mjs';
+import {buttonKey} from './button-layout.mjs';
+import {DeckReview} from './deck-review.mjs';
+import {PROFILE_SCHEMA} from './deck-profile.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const layouts = JSON.parse(readFileSync(join(root, 'src/layouts.json'), 'utf8'));
@@ -35,17 +38,12 @@ export function createApplication({ store = new ConfigStore(), obs, camera, admi
   const log = message => { messages.push({ at: new Date().toISOString(), message }); if (messages.length > 40) messages.shift(); };
   const engine = new SwitchingEngine({ obs, camera, store, setup, notify: log });
   const motion = new MotionController(camera, { notify: log });
+  const deckReview=new DeckReview(store);
   const pages = new Map(); let deckSeen = 0, output = {}, lastError = '', setupBusy = false;
   let configured = JSON.stringify([store.config.obsUrl, store.config.obsPassword]), virtualRetry = 0, virtualError = '', scanBusy = false, closing = false, closePromise;
   const page = device => pages.get(device) || 'B';
   function key(device, slot, selectedPage) {
-    const p = ['A','B'].includes(selectedPage)?selectedPage:page(device), base = layouts[p]?.[slot], override = store.data.buttons[`${p}:${slot}`];
-    const result = { ...base, ...override };
-    if (override && override.mode !== base?.mode) {
-      result.icon = ({share:'share',black:'black',camera:'camera',layout:'switch',home:'home',startvirtual:'camera',noop:'blank',stop:'black'})[result.mode]
-        || (result.mode === 'preset' ? `preset${Math.min(6,Number(result.preset)||1)}` : result.mode === 'ptz' ? ({leftup:'upleft',rightup:'upright',leftdown:'downleft',rightdown:'downright'})[result.direction] || result.direction : result.direction === 'zoomout' ? 'zoomminus' : 'zoomplus');
-    }
-    return result;
+    return buttonKey(['A','B'].includes(selectedPage)?selectedPage:page(device),slot,store.data.buttons);
   }
   async function action({ device = 'dashboard', slot, event = 'down', owner, layout }) {
     if(closing)throw Error('KH Studio is shutting down');
@@ -98,7 +96,7 @@ export function createApplication({ store = new ConfigStore(), obs, camera, admi
   }
   async function state(device = 'dashboard', selectedPage) {
     const currentPage=['A','B'].includes(selectedPage)?selectedPage:page(device);
-    return { app: 'KH Studio', version: VERSION, ownerId:serviceOwnerId(), backend:process.versions.electron?'desktop':'helper', pid:process.pid, serviceProtocol:2, capabilities:{remote:true,streamDeckProfiles:2,programPreview:2,remotePin:1,remoteDiscovery:1,adminPin:1,cameraDiscovery:1,backups:1,backgroundStartup:1,sharedSettings:store.directory===installedMachine()?.data?1:0}, token, ...store.publicData(), layouts,
+    return { app: 'KH Studio', version: VERSION, ownerId:serviceOwnerId(), backend:process.versions.electron?'desktop':'helper', pid:process.pid, serviceProtocol:2, capabilities:{remote:true,streamDeckProfiles:1,streamDeckPages:2,programPreview:2,remotePin:1,remoteDiscovery:1,adminPin:1,cameraDiscovery:1,backups:1,backgroundStartup:1,sharedSettings:store.directory===installedMachine()?.data?1:0}, token, ...store.publicData(), layouts,
       page: currentPage, keys: Object.fromEntries(Object.keys(layouts.B).map(slot => [slot, key(device,slot,currentPage)])),
       obs: output, lastError, status: engine.status, busy: engine.busy || setupBusy,
       deckConnected: Date.now() - deckSeen < 5000, streamDeck:installedDeckPlugins(), messages, devices: setup.discovery || null };
@@ -112,7 +110,7 @@ export function createApplication({ store = new ConfigStore(), obs, camera, admi
     try{return data ? JSON.parse(data) : {};}catch{throw Error('Invalid JSON request');}
   }
   function json(res, code, data) { res.writeHead(code, { 'Content-Type':'application/json', 'Cache-Control':'no-store' }); res.end(JSON.stringify(data)); }
-  const protectedPaths = new Set(['/api/config','/api/button','/api/discover-obs','/api/prepare-obs','/api/discover','/api/setup','/api/import','/api/remote/config','/api/remote/pairing','/api/remote/revoke','/api/backups/import','/api/cameras/scan','/api/cameras/test','/api/cameras/setting','/api/cameras/save-preset','/api/admin/change-pin','/api/admin/recovery','/api/admin/test-email','/api/streamdeck/install','/api/streamdeck/profile']);
+  const protectedPaths = new Set(['/api/config','/api/button','/api/buttons/swap','/api/discover-obs','/api/prepare-obs','/api/discover','/api/setup','/api/import','/api/remote/config','/api/remote/pairing','/api/remote/revoke','/api/backups/import','/api/cameras/scan','/api/cameras/test','/api/cameras/setting','/api/cameras/save-preset','/api/admin/change-pin','/api/admin/recovery','/api/admin/test-email','/api/streamdeck/install','/api/streamdeck/profile','/api/streamdeck/preview','/api/streamdeck/apply']);
   const idle = () => { if(engine.busy || setupBusy || motion.active.size)throw Error('Wait until controls are idle'); };
   const adminCookie = (res,value='') => res.setHeader('Set-Cookie',`KHAdmin=${value}; HttpOnly; SameSite=Strict; Path=/api; ${value?'Max-Age=1800':'Max-Age=0'}`);
   const server = createServer(async (req,res) => {
@@ -164,9 +162,12 @@ export function createApplication({ store = new ConfigStore(), obs, camera, admi
             try{if(url.pathname.endsWith('setting')){await camera.setting(data.name,data.value);result={message:'Camera setting sent.'};}else{await camera.savePreset(data.preset);result={message:'Current camera position saved to the selected hardware preset.'};}}
             finally{setupBusy=false;}break;
           case '/api/streamdeck/install':case '/api/streamdeck/profile':
-            if(!server.listenerCount('streamdeck-package'))throw Error('Open this action in the KH Studio desktop app');
-            if(url.pathname.endsWith('profile')&&!['Presets','PTZ'].includes(data.name))throw Error('Invalid profile');
-            server.emit('streamdeck-package',url.pathname.endsWith('install')?'plugin':data.name);break;
+            throw Error('Use Auto Install / Update Plugin / Profile to preview and confirm the change.');
+          case '/api/streamdeck/preview':result=deckReview.preview(installedDeckPlugins());break;
+          case '/api/streamdeck/apply':
+            idle();if(!server.listenerCount('streamdeck-apply'))throw Error('Open this action in the KH Studio desktop app');
+            deckReview.take(data.reviewId);setupBusy=true;
+            try{await new Promise((resolve,reject)=>server.emit('streamdeck-apply',error=>error?reject(error):resolve()));store.update({deckApprovedSchema:PROFILE_SCHEMA});result={message:'Approved KH Studio plugin and two-page profile installed or staged. Stream Deck will load it when it starts.'};}finally{setupBusy=false;}break;
           case '/api/backups/import': {
             idle();if(typeof data.archive!=='string'||!/^[A-Za-z0-9+/]+={0,2}$/.test(data.archive))throw Error('Select a valid backup archive');
             const backup=inspectBackup(Buffer.from(data.archive,'base64'),data.kind);
@@ -198,9 +199,11 @@ export function createApplication({ store = new ConfigStore(), obs, camera, admi
             await engine.cameraOnly(); break;
           case '/api/stop': ++engine.generation; await motion.stopAll(); engine.report('PTZ stop sent; any pending camera reveal cancelled'); break;
           case '/api/config':
+            if(data.deckApprovedSchema!==undefined)throw Error('Preview and confirm the Stream Deck profile to approve it');
             if (engine.busy || setupBusy || motion.active.size) throw Error('Wait until controls are idle before saving connections');
             store.update(data); break;
           case '/api/button': store.button(data.page,data.slot,data.value); break;
+          case '/api/buttons/swap':idle();store.swapButtons(data.page,data.from,data.to);break;
           case '/api/discover-obs':
             if (engine.busy || setupBusy) throw Error('Wait for the operation to finish');
             result = discoverObsCredentials(store); await refresh(); break;
@@ -231,7 +234,7 @@ export function createApplication({ store = new ConfigStore(), obs, camera, admi
       if (req.method !== 'GET') return json(res,405,{error:'Method not allowed'});
       let file;
       if (url.pathname === '/') file = join(root,'web/index.html');
-      else if (/^\/(app\.js|admin\.js|remote-setup\.js|style\.css)$/.test(url.pathname)) file = join(root,'web',url.pathname.slice(1));
+      else if (/^\/(app\.js|admin\.js|deck-manager\.js|remote-setup\.js|style\.css)$/.test(url.pathname)) file = join(root,'web',url.pathname.slice(1));
       else if (/^\/icons\/[a-z0-9@-]+\.png$/.test(url.pathname)) file = join(root,url.pathname.slice(1));
       if (!file || !existsSync(file)) return json(res,404,{error:'Not found'});
       res.writeHead(200,{'Content-Type':MIME[extname(file)] || 'application/octet-stream'}); res.end(readFileSync(file));

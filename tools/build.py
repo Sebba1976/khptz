@@ -21,7 +21,7 @@ if PLUGIN.exists():
     shutil.rmtree(PLUGIN, onexc=remove_readonly)
 PLUGIN.mkdir()
 for name in ['src', 'web', 'remote', 'icons']:
-    shutil.copytree(ROOT / name, PLUGIN / name, ignore=shutil.ignore_patterns('app.ico'))
+    shutil.copytree(ROOT / name, PLUGIN / name, ignore=shutil.ignore_patterns('app.ico','shutdown.ico'))
 for name in ['property-inspector.html', 'inspector.js']:
     shutil.copy2(ROOT / name, PLUGIN / name)
 (PLUGIN / 'tools').mkdir()
@@ -39,50 +39,36 @@ if (width, height) != (256, 256):
     raise SystemExit('icons/plugin.png must be 256 x 256')
 ico = struct.pack('<HHH', 0, 1, 1) + struct.pack('<BBBBHHII', 0, 0, 0, 0, 1, 32, len(png), 22) + png
 (ROOT / 'icons/app.ico').write_bytes(ico)
+red=(ROOT/'icons/shutdown.png').read_bytes()
+assert struct.unpack('>II',red[16:24])==(256,256)
+(ROOT/'icons/shutdown.ico').write_bytes(struct.pack('<HHH',0,1,1)+struct.pack('<BBBBHHII',0,0,0,0,1,32,len(red),22)+red)
 
 layouts = json.loads((ROOT / 'src/layouts.json').read_text(encoding='utf-8'))
-profile_names = {'B':'KH Studio - Presets','A':'KH Studio - PTZ'}
-for page, profile_name in profile_names.items():
-    profile = {'Name':profile_name,'Version':'1.0','Actions':{}}
-    for slot, key in layouts[page].items():
-        profile['Actions'][slot] = {
-            'Name':'KH Studio Key','UUID':'org.thirlmere.khstudio.control',
-            'Settings':{'layout':page,'slot':slot},'State':0,
-            'States':[{'FFamily':'Segoe UI','FSize':'12','FStyle':'Bold','FUnderline':'off',
-                       'Title':'','TitleAlignment':'bottom','TitleColor':'#ffffff','TitleShow':'show'}]
-        }
-    profile_path = PLUGIN / (profile_name + '.streamDeckProfile')
-    profile_uuid = '5B8F7FA1-CFBA-421B-B5F5-38D788B05102' if page=='B' else '9EE484F1-FE70-44D2-B9D1-1FF90D460910'
-    with zipfile.ZipFile(profile_path,'w',zipfile.ZIP_DEFLATED) as archive:
-        archive.writestr(profile_uuid+'.sdProfile/manifest.json',json.dumps(profile))
-    shutil.copy2(profile_path, RELEASE / profile_path.name)
-for obsolete in [RELEASE/'KH Studio - 15 Key.streamDeckProfile', ROOT/'dist'/'KH Studio - 15 Key.streamDeckProfile', ROOT/'dist'/'KH-Studio-15-Key.streamDeckProfile']:
-    if obsolete.is_file(): obsolete.unlink()
+profile_name = 'KH Studio'
+profile_path = PLUGIN / (profile_name + '.streamDeckProfile')
+subprocess.run(['node',str(ROOT/'tools/build-profile.mjs'),str(profile_path)],check=True)
+shutil.copy2(profile_path, RELEASE / profile_path.name)
+for directory in [RELEASE, ROOT/'dist']:
+    for obsolete in ['KH Studio - Presets.streamDeckProfile','KH Studio - PTZ.streamDeckProfile','KH-Studio-Presets.streamDeckProfile','KH-Studio-PTZ.streamDeckProfile','KH Studio - 15 Key.streamDeckProfile','KH-Studio-15-Key.streamDeckProfile']:
+        if (directory/obsolete).is_file(): (directory/obsolete).unlink()
 manifest = {
     '$schema':'https://schemas.elgato.com/streamdeck/plugins/manifest.json',
-    'UUID':'org.thirlmere.khstudio', 'Name':'KH Studio', 'Version':VERSION+'.0',
-    'Author':'Thirlmere KH', 'Description':'USB video, Ethernet PTZ, automatic OBS scenes and Zoom Virtual Camera. Customizable preset and PTZ layouts.',
-    'Category':'KH Studio', 'CategoryIcon':'icons/category', 'Icon':'icons/plugin',
-    'CodePath':'src/plugin.mjs', 'PropertyInspectorPath':'property-inspector.html',
-    'SDKVersion':2, 'Software':{'MinimumVersion':'7.1'}, 'Nodejs':{'Version':'24'},
-    'OS':[{'Platform':'windows','MinimumVersion':'10'}],
-    'Profiles':[{'Name':name,'DeviceType':0,'AutoInstall':True,'DontAutoSwitchWhenInstalled':page!='B','Readonly':True} for page,name in profile_names.items()],
+    'UUID':'org.thirlmere.khstudio','Name':'KH Studio','Version':VERSION+'.0',
+    'Author':'Thirlmere KH','Description':'USB video, Ethernet PTZ, OBS and Zoom with Presets and PTZ pages in one profile.',
+    'Category':'KH Studio','CategoryIcon':'icons/category','Icon':'icons/plugin',
+    'CodePath':'src/plugin.mjs','PropertyInspectorPath':'property-inspector.html','SDKVersion':2,
+    'Software':{'MinimumVersion':'7.1'},'Nodejs':{'Version':'24'},'OS':[{'Platform':'windows','MinimumVersion':'10'}],
+    'Profiles':[{'Name':profile_name,'DeviceType':0,'AutoInstall':False,'DontAutoSwitchWhenInstalled':False,'Readonly':True}],
     'Actions':[{'UUID':'org.thirlmere.khstudio.control','Name':'KH Studio Key','Icon':'icons/action',
-                'Tooltip':'Customize this key in KH Studio. Presets and PTZ have separate profiles.', 'Controllers':['Keypad'],'UserTitleEnabled':False,
-                'States':[{'Image':'icons/default-key','ShowTitle':True,'TitleAlignment':'bottom'}]}]
+        'Tooltip':'Customize the Presets and PTZ pages in KH Studio.','Controllers':['Keypad'],'UserTitleEnabled':False,
+        'States':[{'Image':'icons/default-key','ShowTitle':True,'TitleAlignment':'bottom'}]}]
 }
-(PLUGIN / 'manifest.json').write_text(json.dumps(manifest,indent=2),encoding='utf-8')
-# Static profile titles outrank runtime setTitle; every key must instead bind to
-# its own layout so the same coordinate can have different Presets/PTZ settings.
-assert manifest['Actions'][0]['UserTitleEnabled'] is False
-assert len(manifest['Profiles']) == 2
-for page, name in profile_names.items():
-    with zipfile.ZipFile(PLUGIN / (name+'.streamDeckProfile')) as archive:
-        document=json.loads(archive.read(archive.namelist()[0]))
-    assert document['Name']==name and len(document['Actions'])==15
-    for slot, action in document['Actions'].items():
-        assert action['Settings']=={'layout':page,'slot':slot}
-        assert action['States'][0]['Title']==''
+(PLUGIN/'manifest.json').write_text(json.dumps(manifest,indent=2),encoding='utf-8')
+with zipfile.ZipFile(profile_path) as archive:
+    documents=[json.loads(archive.read(name)) for name in archive.namelist() if name.endswith('manifest.json')]
+assert len(manifest['Profiles'])==1 and len(documents)==3
+assert len(documents[0]['Pages']['Pages'])==2
+assert all(len(document['Controllers'][0]['Actions'])==15 for document in documents[1:])
 local_cli = ROOT / 'node_modules/.bin' / ('streamdeck.cmd' if os.name == 'nt' else 'streamdeck')
 cli = str(local_cli) if local_cli.exists() else shutil.which('streamdeck.cmd') or shutil.which('streamdeck')
 if not cli:
