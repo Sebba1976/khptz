@@ -2,6 +2,8 @@
 
 Preserve the existing application, branding and user data. Follow the workspace's parent AGENTS.md when present. Make targeted changes on a feature branch.
 
+Default profile button title fields must remain empty (user instruction, 2026-12-19). Do not populate them from action names or accessibility labels. Preserve explicit saved custom titles; keep nonvisual control names separate from visible title overlays.
+
 Before each update, run `npm run backup:local` to create a dated tracked-source archive under `../Local Backups/`. Keep these local archives outside Git; do not delete older backups. Installed/portable app updates also save a dated full settings backup once per new version under the app data folder's `backups/updates/` directory. Record backup paths and verification in the development log. This is a standing user instruction from 2026-12-19.
 
 The user requires continued commits, pushes and published releases after updates (clarified 2026-12-19). Test the changes, then merge/push to `main`, monitor the automatic release workflow and verify the published downloads before ending the task. Do not stop at a feature branch or candidate build unless the user explicitly requests that. Before publication:

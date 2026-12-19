@@ -40,7 +40,7 @@ function render() {
     for (let row=0;row<3;row++) for(let col=0;col<5;col++) {
       const slot = `${col},${row}`, key = state.keys[slot]; const button = document.createElement('button');
       button.className = `key${key.mode === 'noop' ? ' blank' : ''}${$('editMode').checked ? ' editable' : ''}`;
-      button.type = 'button'; button.title = key.title || 'Unused button'; button.setAttribute('aria-label',key.title || `Unused button ${col+1}, ${row+1}`);
+      button.type = 'button'; button.title = key.title || ''; button.setAttribute('aria-label',key.label || key.title || `Unused button ${col+1}, ${row+1}`);
       const img = document.createElement('img'); img.src = key.customIcon || `/icons/${key.icon || 'blank'}.png`; img.alt=''; button.append(img);
       img.draggable=false;button.draggable=$('editMode').checked;
       button.addEventListener('dragstart',event=>{if(!$('editMode').checked){event.preventDefault();return;}releaseAll();event.dataTransfer.setData('application/x-kh-button',JSON.stringify({page:state.page,slot}));event.dataTransfer.effectAllowed='move';button.classList.add('dragging');});

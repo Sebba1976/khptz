@@ -11,13 +11,14 @@ import {temporaryStore,FakeOBS,PNG} from './helpers.mjs';
 test('one native V2 profile has two real pages, separate bindings and embedded custom artwork',t=>{
   const store=temporaryStore(t);store.button('A','0,0',{mode:'ptz',direction:'leftup',title:'Custom PTZ',customIcon:PNG});
   const bytes=unifiedProfile(store.data.buttons),files=unzipSync(bytes),root=PROFILE_ID+'.sdProfile/',profile=JSON.parse(strFromU8(files[root+'manifest.json']));assert.equal(profile.Name,'KH Studio');assert.equal(profile.Version,'2.0');assert.deepEqual(profile.Pages.Pages,[PAGE_IDS.B,PAGE_IDS.A]);
-  for(const page of ['B','A']){const dir=root+'Profiles/'+pageFolder(PAGE_IDS[page])+'/',document=JSON.parse(strFromU8(files[dir+'manifest.json']));assert.equal(Object.keys(document.Controllers[0].Actions).length,15);for(const [slot,action]of Object.entries(document.Controllers[0].Actions)){assert.equal(action.Settings.layout,page);assert.equal(action.Settings.profileSchema,3);assert.equal(action.States[0].Title,'');assert.ok(files[dir+slot+'/CustomImages/state0.png']);}}
+  for(const page of ['B','A']){const dir=root+'Profiles/'+pageFolder(PAGE_IDS[page])+'/',document=JSON.parse(strFromU8(files[dir+'manifest.json']));assert.equal(Object.keys(document.Controllers[0].Actions).length,15);for(const [slot,action]of Object.entries(document.Controllers[0].Actions)){assert.equal(action.Settings.layout,page);assert.equal(action.Settings.profileSchema,3);assert.equal(action.States[0].Title,'');assert.equal(action.Settings.khStudioKey.title,page==='A'&&slot==='0,0'?'Custom PTZ':'');assert.ok(files[dir+slot+'/CustomImages/state0.png']);}}
   const imported=inspectBackup(bytes,'deck');assert.equal(imported.buttons['A:0,0'].title,'Custom PTZ');assert.equal(imported.buttons['A:0,0'].customIcon,PNG);assert.equal(Object.keys(imported.buttons).length,30);
 });
 test('drag swap preserves default/custom artwork, preset timing, direction and the other page',t=>{
   const store=temporaryStore(t);store.button('B','0,0',{mode:'preset',preset:8,title:'Uploaded',holdMs:4200,transitionMode:'black',customIcon:PNG});
   const first=buttonKey('B','0,0',store.data.buttons),second=buttonKey('B','1,0',store.data.buttons),ptz=buttonKey('A','0,0',store.data.buttons);store.swapButtons('B','0,0','1,0');
   assert.equal(buttonKey('B','1,0',store.data.buttons).title,first.title);assert.equal(buttonKey('B','1,0',store.data.buttons).holdMs,4200);assert.equal(buttonKey('B','1,0',store.data.buttons).customIcon,PNG);assert.equal(buttonKey('B','0,0',store.data.buttons).icon,second.icon);assert.deepEqual(buttonKey('A','0,0',store.data.buttons),ptz);
+  assert.equal(buttonKey('B','0,0',store.data.buttons).title,'');assert.equal(buttonKey('B','0,0',store.data.buttons).label,'Speaker');
   const saved=readFileSync(store.file,'utf8');assert.throws(()=>store.swapButtons('C','0,0','1,0'));assert.throws(()=>store.swapButtons('B','0,0','9,0'));assert.equal(readFileSync(store.file,'utf8'),saved);
 });
 test('profile previews expire, are single-use and reject changed button configurations',t=>{

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import {readFileSync} from 'node:fs';
 import { ObsWebSocket } from '../src/obs.mjs';
 import { createApplication } from '../src/app.mjs';
 import { NAMES } from '../src/config.mjs';
@@ -39,7 +40,7 @@ test('Stream Deck bridge registers, renders both layouts, recalls presets, and s
   const appear=layout=>{for(const [col,row]of [[0,0],[1,0],[4,2]])deck.send({event:'willAppear',device:'test',context:`ctx${col}${row}`,payload:{coordinates:{column:col,row},settings:{layout,profileSchema:3}}});};
   const disappear=()=>{for(const context of ['ctx00','ctx10','ctx42'])deck.send({event:'willDisappear',context});};
   appear('B');
-  await until(()=>events.some(m=>m.event==='setTitle'&&m.context==='ctx00'&&m.payload.title==='Wide'));
+  await until(()=>events.some(m=>m.event==='setTitle'&&m.context==='ctx00'&&m.payload.title===''));
   deck.send({event:'keyDown',context:'ctx00'});await until(()=>commands.includes('preset:1'));await until(()=>obs.current===NAMES.camera);
   // Exercise the actual app editor endpoint while the hardware bridge is running.
   const state=await app.state();
@@ -48,10 +49,12 @@ test('Stream Deck bridge registers, renders both layouts, recalls presets, and s
   await save('B','Updated Wide');
   await until(()=>events.some(m=>m.event==='setTitle'&&m.context==='ctx00'&&m.payload.title==='Updated Wide'));
   assert.ok(events.some(m=>m.event==='setImage'&&m.context==='ctx00'&&m.payload.image===PNG));
+  const clearOffset=events.length;await save('B','');await until(()=>events.slice(clearOffset).some(m=>m.event==='setTitle'&&m.context==='ctx00'&&m.payload.title===''));assert.equal((await app.state('deck-test','B')).keys['0,0'].label,'Speaker');
+  const restoreOffset=events.length;await save('B','Updated Wide');await until(()=>events.slice(restoreOffset).some(m=>m.event==='setTitle'&&m.context==='ctx00'&&m.payload.title==='Updated Wide'));
   deck.send({event:'keyDown',context:'ctx42'});
   await until(()=>events.some(m=>m.event==='switchToProfile'&&m.payload.profile==='KH Studio'&&m.payload.page===1&&m.device==='test'&&m.context==='org.thirlmere.khstudio'));
-  disappear();appear('A');
-  await until(()=>events.some(m=>m.event==='setTitle'&&m.context==='ctx10'&&m.payload.title==='Up'));
+  const pageOffset=events.length,upImage='data:image/png;base64,'+readFileSync(new URL('../icons/up.png',import.meta.url)).toString('base64');disappear();appear('A');
+  await until(()=>events.slice(pageOffset).some(m=>m.event==='setImage'&&m.context==='ctx10'&&m.payload.image===upImage)&&events.slice(pageOffset).some(m=>m.event==='setTitle'&&m.context==='ctx10'&&m.payload.title===''));
   await save('A','Tilt left');
   await until(()=>events.some(m=>m.event==='setTitle'&&m.context==='ctx00'&&m.payload.title==='Tilt left'));
   deck.send({event:'keyDown',context:'ctx10'});deck.send({event:'keyUp',context:'ctx10'});await until(()=>commands.includes('ptzstop'));
@@ -69,6 +72,6 @@ test('Stream Deck bridge registers, renders both layouts, recalls presets, and s
   const legacyOffset=events.length;disappear();
   for(const [col,row]of [[0,0],[1,0],[4,2]])deck.send({event:'willAppear',device:'test',context:`ctx${col}${row}`,payload:{coordinates:{column:col,row},settings:{layout:'B'}}});
   await until(()=>events.slice(legacyOffset).some(m=>m.event==='setTitle'&&m.context==='ctx00'&&m.payload.title==='Updated Wide'));
-  deck.send({event:'keyDown',context:'ctx42'});await until(()=>events.slice(legacyOffset).some(m=>m.event==='setTitle'&&m.context==='ctx10'&&m.payload.title==='Up'));
+  const legacySwitchOffset=events.length;deck.send({event:'keyDown',context:'ctx42'});await until(()=>events.slice(legacySwitchOffset).some(m=>m.event==='setImage'&&m.context==='ctx10'&&m.payload.image===upImage)&&events.slice(legacySwitchOffset).some(m=>m.event==='setTitle'&&m.context==='ctx10'&&m.payload.title===''));
   assert.ok(!events.slice(legacyOffset).some(m=>m.event==='switchToProfile'),'Kept legacy layouts must switch virtually without an unapproved profile import');
 });

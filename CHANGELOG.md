@@ -65,3 +65,13 @@ Changed: replaced the matching 21 stock button PNGs in icons/ with byte-identica
 Verification: all original copies were compared byte-for-byte; 82 existing tests pass, including custom-image/profile round trips and preserved assignments. Required UI/build/package and Windows/Android release results are recorded in docs/DEV_LOG.md and the release workflow. Physical Stream Deck rendering remains unavailable for verification; screenshots/package checks do not represent a physical device test.
 
 Backup/rollback: dated pre-change source archive KH-Studio-2026-12-19T09-03-22.869Z-5cbc9bc.zip retained under ../Local Backups/. Existing uploaded custom icons remain selected; stock-image identifiers now resolve to the new artwork. Reinstall the prior release or restore the old stock PNGs from this archive for artwork rollback. No settings schema/data migration is introduced.
+
+## 2026-12-19 — Empty default button titles
+
+Request: do not add text to the default profile's button title fields.
+
+Changed: src/layouts.json defines all 30 title fields as empty. src/button-layout.mjs resolves separate accessibility labels by action so moved buttons remain identifiable without visible titles. web/app.js and remote/remote.js use those labels for screen readers; web/deck-manager.js removes preview placeholder dashes. Existing runtime Stream Deck setTitle calls now send empty strings for defaults and still support saved custom titles. No artwork or actions changed. Existing API/profile/bridge/drag/UI checks and documentation are updated.
+
+Verification: 82 tests pass, including blank title fields in native profile action settings, real bridge title clearing after a custom title, image/page navigation with empty titles, saved custom-title preservation and correct nonvisual labels after drag. Final UI/package and Windows/Android release checks are recorded in docs/DEV_LOG.md and the release workflow. Physical Stream Deck rendering remains unverified.
+
+Backup/rollback: pre-change dated source archive KH-Studio-2026-12-19T10-46-11.644Z-712c041.zip retained in ../Local Backups/. Stock defaults become untitled; existing explicit button overrides are not rewritten. No settings schema change. Roll back the code using the prior release/archive if needed; user artwork, arrangements and connection/security settings are preserved.

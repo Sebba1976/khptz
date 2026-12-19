@@ -20,4 +20,4 @@ The 21 default button PNGs are the original 501 × 501 images supplied by the pr
 | left-down.png / right-down.png | downleft.png / downright.png | Diagonal PTZ movement |
 | zoom-in.png / zoom-out.png | zoomplus.png / zoomminus.png | Lens zoom |
 
-The JW.org artwork changes the Home button's appearance only; it does not open a website. Button titles/actions remain editable behind the Admin PIN. App/tray/Android launcher branding, the red shutdown shortcut and generic plugin/action icons are separate assets.
+The JW.org artwork changes the Home button's appearance only; it does not open a website. All default button title fields are empty; no default text is overlaid on the images. Separate accessibility labels identify the controls for screen readers. Saved custom titles/actions remain editable behind the Admin PIN. App/tray/Android launcher branding, the red shutdown shortcut and generic plugin/action icons are separate assets.

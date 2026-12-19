@@ -8,7 +8,7 @@ test('local API enforces origin and token, saves buttons and renders main page',
   const store=temporaryStore(t),obs=new FakeOBS();store.update({obsPassword:'fixture-password'});
   const app=createApplication({store,obs,camera:{},port:19109});await app.start();t.after(()=>app.close());
   const base='http://127.0.0.1:19109';const state=await(await fetch(base+'/api/state')).json();
-  assert.equal(state.page,'B');assert.equal(state.keys['0,0'].title,'Wide');assert.equal(state.config.obsPassword,undefined);
+  assert.equal(state.page,'B');assert.equal(state.keys['0,0'].title,'');assert.equal(state.keys['0,0'].label,'Wide');assert.equal(state.config.obsPassword,undefined);
   assert.equal((await fetch(base+'/api/state',{headers:{Origin:'https://evil.example'}})).status,403);
   assert.equal((await fetch(base+'/api/config',{method:'POST',body:'{}'})).status,403);
   const headers={'Content-Type':'application/json','X-KH-Token':state.token};
