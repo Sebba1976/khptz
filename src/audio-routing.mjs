@@ -23,7 +23,13 @@ export function chooseCable(devices){
   if(render.length!==1||capture.length!==1)throw Error('VB-CABLE Input/Output are not both active. Install VB-CABLE, restart Windows if requested, then scan again.');
   return {render:render[0],capture:capture[0]};
 }
-export function audioChoices(devices){let cable=null;try{cable=chooseCable(devices);}catch{}return {cable,microphones:devices.filter(x=>x.flow==='capture'&&!/VB-Audio|CABLE Output|VoiceMeeter/i.test(x.name))};}
+export function audioChoices(devices){
+  let cable=null;try{cable=chooseCable(devices);}catch{}
+  const microphones=devices.filter(x=>x.flow==='capture'&&!/VB-Audio|CABLE Output|VoiceMeeter/i.test(x.name));
+  const candidates=microphones.filter(x=>!/stereo\s*mix|what (?:u|you) hear|loopback/i.test(x.name));
+  const automaticMicrophone=candidates.find(x=>x.defaultCommunications)||candidates.find(x=>x.defaultRecording)||(candidates.length===1?candidates[0]:null);
+  return {cable,microphones,automaticMicrophone};
+}
 export async function restartAudioObs(obs,store){
   const targets=await obsProcesses('List');if(!targets.length)throw Error('OBS closed before audio could be applied. Open it and try again.');
   if((await obs.call('GetVirtualCamStatus')).outputActive){await obs.call('StopVirtualCam');for(let i=0;i<50;i++){if(!(await obs.call('GetVirtualCamStatus')).outputActive)break;await new Promise(r=>setTimeout(r,100));}}
@@ -38,12 +44,13 @@ export async function restartAudioObs(obs,store){
 export class AudioRouting{
   constructor(obs,store,setup,{enumerate=audioDevices,restart=restartAudioObs,persist=persistAudio}={}){this.obs=obs;this.store=store;this.setup=setup;this.enumerate=enumerate;this.restart=restart;this.persist=persist;this.status={enabled:store.config.audioEnabled,ready:false,message:'Scan and configure OBS audio in Admin.'};}
   async discover(){return audioChoices(await this.enumerate());}
-  async configure({microphoneId='' }={}){
+  async configure({microphoneId}={}){
     await this.setup.requireCollection();
     for(const request of ['GetStreamStatus','GetRecordStatus','GetReplayBufferStatus']){let result;try{result=await this.obs.call(request);}catch(error){if(request==='GetReplayBufferStatus')continue;throw error;}if(result.outputActive)throw Error('Stop OBS recording, streaming and replay buffer before configuring audio.');}
     const devices=await this.enumerate(),cable=chooseCable(devices),choices=audioChoices(devices);
-    const microphone=microphoneId?choices.microphones.find(x=>x.id===microphoneId):null;
-    if(microphoneId&&!microphone)throw Error('The chosen microphone is unavailable or is a virtual cable. Scan and select a physical microphone.');
+    const requested=microphoneId??(this.store.config.audioEnabled?this.store.config.audioMicrophoneId:'auto');
+    const microphone=requested==='auto'?choices.automaticMicrophone:requested?choices.microphones.find(x=>x.id===requested):null;
+    if(requested&&!microphone)throw Error(requested==='auto'?'No unambiguous PC microphone/line input was found. Set the room feed as the Windows default recording/communications input, or scan and select it manually.':'The chosen microphone is unavailable or is a virtual cable. Scan and select a physical microphone.');
     // Validate before changing any OBS source or profile setting.
     const {scenes}=await this.obs.call('GetSceneList');for(const sceneName of [NAMES.camera,NAMES.share,NAMES.freeze,NAMES.black])if(!scenes.some(s=>s.sceneName===sceneName))throw Error('Build the KH OBS scenes before configuring audio.');
     const backups=join(this.store.directory,'backups');mkdirSync(backups,{recursive:true});writeFileSync(join(backups,`before-audio-${new Date().toISOString().replaceAll(':','-')}-${randomUUID()}.zip`),createBackup(this.store,'full'),{flag:'wx',mode:0o600});
@@ -71,16 +78,24 @@ export class AudioRouting{
     const managed=[...new Set([...routed,...excluded])];
     await this.persist(this.obs,this.store,managed);
     this.store.update({audioEnabled:true,audioMicrophoneId:microphone?.id||'',audioCableId:cable.render.id,audioManagedInputs:managed});
-    this.status={...this.status,ready:true,message:`OBS audio is routed to ${cable.capture.name}. Select that microphone once in Zoom; keep Zoom speakers on your normal speakers/headphones.`};
+    this.devices=devices;this.detectedCable=cable;this.checkedAt=Date.now();
+    this.status={...this.status,ready:true,message:`${microphone?'PC mic/line input: '+microphone.name+'. ':''}OBS audio is routed to ${cable.capture.name}. Select that microphone once in Zoom; keep Zoom speakers on your normal speakers/headphones.`};
     return {...this.status};
   }
   async check(){
     if(!this.store.config.audioEnabled)return;
     try{
-      if(!this.checkedAt||Date.now()-this.checkedAt>60000){this.detectedCable=chooseCable(await this.enumerate());this.checkedAt=Date.now();}
+      if(!this.checkedAt||Date.now()-this.checkedAt>60000){this.devices=await this.enumerate();this.detectedCable=chooseCable(this.devices);this.checkedAt=Date.now();}
       const {parameterValue}=await this.obs.call('GetProfileParameter',{parameterCategory:'Audio',parameterName:'MonitoringDeviceId'});
       if(parameterValue!==this.detectedCable.render.id)throw Error('OBS audio monitoring device changed. Configure audio again in Admin.');
-      this.status={...this.status,enabled:true,ready:true,zoomMicrophone:this.detectedCable.capture.name,message:'OBS cable is configured. In Zoom choose CABLE Output as microphone and normal speakers/headphones for playback.'};
+      const id=this.store.config.audioMicrophoneId,microphone=id?audioChoices(this.devices).microphones.find(x=>x.id===id):null;
+      if(id){
+        if(!microphone)throw Error('The saved PC microphone/line input is disconnected. Reconnect it or configure the correct input in Admin.');
+        const [{inputSettings},{monitorType},{inputMuted}]=await Promise.all([this.obs.call('GetInputSettings',{inputName:MICROPHONE}),this.obs.call('GetInputAudioMonitorType',{inputName:MICROPHONE}),this.obs.call('GetInputMute',{inputName:MICROPHONE})]);
+        if(String(inputSettings?.device_id||'').toLowerCase()!==id.toLowerCase()||monitorType!=='OBS_MONITORING_TYPE_MONITOR_AND_OUTPUT')throw Error('The PC microphone/line input is not routed to the cable. Configure audio again in Admin.');
+        if(inputMuted)throw Error('The PC microphone/line input is muted in OBS. Unmute it or configure audio again in Admin.');
+      }
+      this.status={...this.status,enabled:true,ready:true,microphone:microphone?.name||'Existing OBS sources only',zoomMicrophone:this.detectedCable.capture.name,message:(microphone?'PC mic/line input: '+microphone.name+'. ':'PC microphone is not included; use automatic PC mic setup in Admin to add the room feed. ')+'OBS cable is configured. In Zoom choose CABLE Output as microphone and normal speakers/headphones for playback.'};
     }catch(error){this.status={...this.status,enabled:true,ready:false,message:error.message};}
   }
   async snapshot(){return this.store.config.audioEnabled?audioSnapshot(this.obs,this.store.config.audioManagedInputs):{};}

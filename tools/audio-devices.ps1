@@ -1,4 +1,5 @@
 $ErrorActionPreference='Stop'
+[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false)
 Add-Type -TypeDefinition @'
 using System;
 using System.Collections.Generic;
@@ -24,16 +25,21 @@ public static class KhAudioDevices {
   [PreserveSig]int GetCount(out uint count); [PreserveSig]int GetAt(uint index,out Key key); [PreserveSig]int GetValue(ref Key key,out Value value);
  }
  [DllImport("ole32.dll")]static extern int PropVariantClear(ref Value value);
- public class Endpoint { public string id; public string name; public string flow; }
+ public class Endpoint { public string id; public string name; public string flow; public bool defaultCommunications; public bool defaultRecording; }
+ static string DefaultId(IEnum enumerator,int role){
+  IDevice device;int status=enumerator.GetDefaultAudioEndpoint(1,role,out device);
+  if(status<0||device==null)return null;
+  try{string id;Marshal.ThrowExceptionForHR(device.GetId(out id));return id;}finally{Marshal.ReleaseComObject(device);}
+ }
  public static Endpoint[] Read(){
   var result=new List<Endpoint>();var enumerator=(IEnum)new Enumerator();
-  try{for(int flow=0;flow<2;flow++){
+  try{string communications=DefaultId(enumerator,2),recording=DefaultId(enumerator,0);for(int flow=0;flow<2;flow++){
    ICollection devices;Marshal.ThrowExceptionForHR(enumerator.EnumAudioEndpoints(flow,1,out devices));
    try{uint count;Marshal.ThrowExceptionForHR(devices.GetCount(out count));for(uint i=0;i<count;i++){
     IDevice device;Marshal.ThrowExceptionForHR(devices.Item(i,out device));
     try{string id;Marshal.ThrowExceptionForHR(device.GetId(out id));IProperties properties;Marshal.ThrowExceptionForHR(device.OpenPropertyStore(0,out properties));
      try{var key=new Key{format=new Guid("a45c254e-df1c-4efd-8020-67d146a850e0"),id=14};Value value;Marshal.ThrowExceptionForHR(properties.GetValue(ref key,out value));
-      try{result.Add(new Endpoint{id=id,name=value.type==31?Marshal.PtrToStringUni(value.pointer):id,flow=flow==0?"render":"capture"});}finally{PropVariantClear(ref value);}
+      try{result.Add(new Endpoint{id=id,name=value.type==31?Marshal.PtrToStringUni(value.pointer):id,flow=flow==0?"render":"capture",defaultCommunications=flow==1&&String.Equals(id,communications,StringComparison.OrdinalIgnoreCase),defaultRecording=flow==1&&String.Equals(id,recording,StringComparison.OrdinalIgnoreCase)});}finally{PropVariantClear(ref value);}
      }finally{Marshal.ReleaseComObject(properties);}
     }finally{Marshal.ReleaseComObject(device);}
    }}finally{Marshal.ReleaseComObject(devices);}

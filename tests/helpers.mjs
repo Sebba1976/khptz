@@ -8,6 +8,7 @@ export class FakeOBS {
   constructor() {
     this.calls=[];this.scenes=new Map();this.inputs=new Map();this.current=NAMES.camera;this.collection=NAMES.collection;this.collections=[NAMES.collection];
     this.virtual=false;this.streaming=false;this.recording=false;
+    this.monitoring={};this.muted={};
     this.cameras=[{itemName:'PTZ USB Camera',itemValue:'usb-ptz',itemEnabled:true}];
     this.displays=[{itemName:'Screen 3',itemValue:'display3',itemEnabled:true},{itemName:'Screen 1',itemValue:'display1',itemEnabled:true},{itemName:'Screen 2',itemValue:'display2',itemEnabled:true}];
     this.nextId=1;
@@ -35,6 +36,11 @@ export class FakeOBS {
       case 'GetSceneItemId':return {sceneItemId:(this.scenes.get(data.sceneName)||[]).find(x=>x.sourceName===data.sourceName)?.sceneItemId || 1};
       case 'GetInputPropertiesListPropertyItems':return {propertyItems:data.inputName===NAMES.usb?this.cameras:this.displays};
       case 'SetInputSettings':if(this.inputs.has(data.inputName))Object.assign(this.inputs.get(data.inputName).settings,data.inputSettings);return {};
+      case 'GetInputSettings':return {inputSettings:this.inputs.get(data.inputName)?.settings||{}};
+      case 'SetInputAudioMonitorType':this.monitoring[data.inputName]=data.monitorType;return {};
+      case 'GetInputAudioMonitorType':return {monitorType:this.monitoring[data.inputName]||'OBS_MONITORING_TYPE_NONE'};
+      case 'SetInputMute':this.muted[data.inputName]=data.inputMuted;return {};
+      case 'GetInputMute':return {inputMuted:this.muted[data.inputName]||false};
       case 'GetVideoSettings':return {baseWidth:1920,baseHeight:1080};
       case 'GetSceneTransitionList':return {transitions:[{transitionName:'Localized fade',transitionKind:'fade_transition'},{transitionName:'Localized cut',transitionKind:'cut_transition'}]};
       case 'GetSourceScreenshot':return {imageData:PNG};

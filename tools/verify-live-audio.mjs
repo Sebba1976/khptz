@@ -12,6 +12,6 @@ try{
   const inputs=(await obs.call('GetInputList')).inputs;let audioInputs=0,muted=0;
   for(const input of inputs){try{await obs.call('GetInputAudioMonitorType',{inputName:input.inputName});audioInputs++;if((await obs.call('GetInputMute',{inputName:input.inputName})).inputMuted)muted++;}catch(error){if(error.code!==604)throw error;}}
   await obs.call('GetProfileParameter',{parameterCategory:'Audio',parameterName:'MonitoringDeviceId'});
-  const devices=audioChoices(await audioDevices());console.log('PASS read-only installed OBS audio compatibility:',{obsVersion:version.obsVersion,audioInputs,muted,physicalCaptureEndpoints:devices.microphones.length,cablePresent:Boolean(devices.cable)});
+  const devices=audioChoices(await audioDevices());console.log('PASS read-only installed OBS audio compatibility:',{obsVersion:version.obsVersion,audioInputs,muted,physicalCaptureEndpoints:devices.microphones.length,cablePresent:Boolean(devices.cable),automaticPCInput:devices.automaticMicrophone?.name||null});
   if(!devices.cable)console.log('NOT VERIFIED: virtual-cable transport/Zoom participant audio; VB-CABLE is not installed. No settings or audio defaults changed.');
 }finally{obs.close();}
